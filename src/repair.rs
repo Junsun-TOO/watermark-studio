@@ -1,0 +1,433 @@
+//! Local YUV repair. Uniformly sampled luma frames are used only for calibration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+}
+impl Area {
+    pub fn from_points(a: [usize; 2], b: [usize; 2], w: usize, h: usize) -> Option<Self> {
+        let x = a[0].min(b[0]).min(w) & !1;
+        let y = a[1].min(b[1]).min(h) & !1;
+        let right = ((a[0].max(b[0]).min(w) + 1) & !1).min(w);
+        let bottom = ((a[1].max(b[1]).min(h) + 1) & !1).min(h);
+        (right >= x + 6 && bottom >= y + 6).then_some(Self {
+            x,
+            y,
+            w: right - x,
+            h: bottom - y,
+        })
+    }
+    fn half(self) -> Self {
+        Self {
+            x: self.x / 2,
+            y: self.y / 2,
+            w: self.w / 2,
+            h: self.h / 2,
+        }
+    }
+    pub fn padded(self, w: usize, h: usize) -> Self {
+        let pad = (self.w.min(self.h) / 2).clamp(16, 96) & !1;
+        let x = self.x.saturating_sub(pad);
+        let y = self.y.saturating_sub(pad);
+        Self {
+            x,
+            y,
+            w: (self.x + self.w + pad).min(w) - x,
+            h: (self.y + self.h + pad).min(h) - y,
+        }
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Light,
+    Fill,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Region {
+    pub area: Area,
+    /// Source-resolution brush coverage inside area. None means a full rectangle.
+    pub mask: Option<std::sync::Arc<[u8]>>,
+    pub enabled: bool,
+    pub mode: Mode,
+    pub start: f64,
+    pub end: f64,
+}
+struct Plane {
+    crop: Area,
+    mask: Vec<u8>,
+    opacity: Vec<f32>,
+    radius: usize,
+    pixels: Vec<usize>,
+}
+pub struct Repair {
+    pub region: Region,
+    luma: Plane,
+    chroma: Plane,
+}
+
+// Summed areas allow us to omit all marked samples from a neighbourhood in constant time.
+struct Stats {
+    stride: usize,
+    h: usize,
+    data: Vec<[i64; 3]>,
+}
+impl Stats {
+    fn new(p: &[u8], w: usize, mask: &[u8]) -> Self {
+        let h = p.len() / w;
+        let stride = w + 1;
+        let mut data = vec![[0i64; 3]; stride * (h + 1)];
+        for y in 0..h {
+            let mut row = [0; 3];
+            for x in 0..w {
+                let i = y * w + x;
+                if mask[i] == 0 {
+                    let v = p[i] as i64;
+                    row[0] += 1;
+                    row[1] += v;
+                    row[2] += v * v;
+                }
+                let j = y * stride + x + 1;
+                for k in 0..3 {
+                    data[j + stride][k] = row[k] + data[j][k];
+                }
+            }
+        }
+        Self { stride, h, data }
+    }
+    fn at(&self, x: usize, y: usize, r: usize) -> (f32, f32, usize) {
+        let s = self.stride;
+        let (x0, x1) = (x.saturating_sub(r), (x + r + 1).min(s - 1));
+        let (y0, y1) = (y.saturating_sub(r) * s, (y + r + 1).min(self.h) * s);
+        let get = |k: usize| {
+            self.data[y1 + x1][k] + self.data[y0 + x0][k]
+                - self.data[y0 + x1][k]
+                - self.data[y1 + x0][k]
+        };
+        let n = get(0);
+        if n <= 0 {
+            return (0., 0., 0);
+        }
+        let mean = get(1) as f32 / n as f32;
+        (
+            mean,
+            (get(2) as f32 / n as f32 - mean * mean).max(0.),
+            n as usize,
+        )
+    }
+}
+fn dilate(src: &[u8], w: usize, r: usize) -> Vec<u8> {
+    let h = src.len() / w;
+    let mut out = vec![0; src.len()];
+    for (i, &v) in src.iter().enumerate() {
+        if v > 0 {
+            let (x, y) = (i % w, i / w);
+            for b in y.saturating_sub(r)..=(y + r).min(h - 1) {
+                out[b * w + x.saturating_sub(r)..b * w + (x + r + 1).min(w)].fill(1);
+            }
+        }
+    }
+    out
+}
+impl Repair {
+    pub fn calibrate(
+        region: Region,
+        w: usize,
+        h: usize,
+        frames: &[Vec<u8>],
+    ) -> Result<Self, String> {
+        let a = region.area;
+        if a.w < 6 || a.h < 6 || a.x + a.w > w || a.y + a.h > h || (a.w * a.h) * 10 > w * h * 8 {
+            return Err("请只框选水印，至少留出 20% 的画面作参考".into());
+        }
+        let c = a.padded(w, h);
+        let n = c.w * c.h;
+        let mut core = vec![0u8; n];
+        let mut alpha = vec![0f32; n];
+        let light = region.mode == Mode::Light;
+        if region.mask.as_ref().is_some_and(|m| m.len() != a.w * a.h) {
+            return Err("画笔选区尺寸无效".into());
+        }
+        let inside = |i: usize| region.contains(c.x + i % c.w, c.y + i / c.w);
+        if light {
+            if frames.is_empty() || frames.iter().any(|v| v.len() != n) {
+                return Err("无法获取采样帧".into());
+            }
+            // A fixed white overlay raises the lower envelope even when the scene changes.
+            let mut floor = vec![255u8; n];
+            let mut second = floor.clone();
+            for f in frames {
+                for i in 0..n {
+                    if f[i] < floor[i] {
+                        second[i] = floor[i];
+                        floor[i] = f[i];
+                    } else {
+                        second[i] = second[i].min(f[i]);
+                    }
+                }
+            }
+            if frames.len() > 12 {
+                floor = second;
+            }
+            let base = Stats::new(&floor, c.w, &core);
+            let r = (a.w.min(a.h) / 4).clamp(6, 35);
+            for i in 0..n {
+                if inside(i) {
+                    let (v, _, _) = base.at(i % c.w, i / c.w, r);
+                    core[i] = ((floor[i] as f32 - v) > (0.11 * (235. - v)).clamp(8., 23.)) as u8;
+                }
+            }
+            // Include wide, even strokes from the same light logo.
+            let refined = Stats::new(&floor, c.w, &dilate(&core, c.w, 2));
+            for i in 0..n {
+                if inside(i) {
+                    let (v, _, count) = refined.at(i % c.w, i / c.w, r + 4);
+                    if count > 8 {
+                        let opacity = ((floor[i] as f32 - v) / (235. - v).max(18.)).clamp(0., 0.94);
+                        if opacity > 0.14 && floor[i] as f32 - v > 7. {
+                            core[i] = 1;
+                        }
+                        if core[i] > 0 {
+                            alpha[i] = opacity;
+                        }
+                    }
+                }
+            }
+            if core.iter().filter(|&&x| x != 0).count() < 6 {
+                return Err("未识别到固定浅色文字，请缩小选框或切换到区域填补".into());
+            }
+        } else {
+            for (i, v) in core.iter_mut().enumerate() {
+                *v = inside(i) as u8;
+            }
+        }
+        let mut mask = if light { dilate(&core, c.w, 3) } else { core };
+        // Do not let stroke expansion undo holes explicitly cut with the eraser.
+        if region.mask.is_some() && light {
+            for (i, value) in mask.iter_mut().enumerate() {
+                if !inside(i) {
+                    *value = 0;
+                }
+            }
+        }
+        let cc = c.half();
+        let mut cm = vec![0; cc.w * cc.h];
+        let mut ca = vec![0.; cc.w * cc.h];
+        for i in 0..n {
+            let k = (i / c.w / 2) * cc.w + (i % c.w) / 2;
+            cm[k] |= mask[i];
+            ca[k] += alpha[i] * 0.25;
+        }
+        let make = |crop: Area, mask: Vec<u8>, opacity: Vec<f32>, radius: usize| {
+            let pixels = mask
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &m)| (m > 0).then_some(i))
+                .collect();
+            Plane {
+                crop,
+                mask,
+                opacity,
+                radius,
+                pixels,
+            }
+        };
+        let radius = if light {
+            (a.h.min(a.w) / 10).clamp(5, 14)
+        } else {
+            4
+        };
+        Ok(Self {
+            region,
+            luma: make(c, mask, alpha, radius),
+            chroma: make(cc, cm, ca, (radius / 2).max(3)),
+        })
+    }
+    pub fn apply(&self, frame: &mut [u8], w: usize, h: usize, time: f64) {
+        if !self.region.enabled || time < self.region.start || time >= self.region.end {
+            return;
+        }
+        let n = w * h;
+        let light = self.region.mode == Mode::Light;
+        if light && !self.luma.visible(frame, w) {
+            return;
+        }
+        self.luma.apply(&mut frame[..n], w, light, 235.);
+        self.chroma
+            .apply(&mut frame[n..n + n / 4], w / 2, light, 128.);
+        self.chroma
+            .apply(&mut frame[n + n / 4..], w / 2, light, 128.);
+    }
+}
+impl Plane {
+    // Reject frames where the calibrated stroke boundaries have disappeared.
+    fn visible(&self, frame: &[u8], stride: usize) -> bool {
+        let Area { x, y, w, h } = self.crop;
+        let mut signal = 0.;
+        let mut weights = 0.;
+        let mut possible = 0.;
+        let mut supported = 0.;
+        for &i in &self.pixels {
+            if self.opacity[i] < 0.20 {
+                continue;
+            }
+            let (a, b) = (i % w, i / w);
+            if a < 2 || b < 2 || a + 2 >= w || b + 2 >= h {
+                continue;
+            }
+            let j = (b + y) * stride + x + a;
+            for (k, t) in [
+                (i - 2, j - 2),
+                (i + 2, j + 2),
+                (i - 2 * w, j - 2 * stride),
+                (i + 2 * w, j + 2 * stride),
+            ] {
+                let d = self.opacity[i] - self.opacity[k];
+                if d > 0.18 {
+                    signal += d * (frame[j] as f32 - frame[t] as f32);
+                    weights += d;
+                    let gap = (235. - frame[t] as f32).max(0.);
+                    possible += d * gap;
+                    if frame[j] as f32 - frame[t] as f32 > (gap * 0.085).max(1.) {
+                        supported += d * gap;
+                    }
+                }
+            }
+        }
+        weights < 3.
+            || (signal > weights * 0.35
+                && (possible < weights * 24. || supported > possible * 0.18))
+    }
+    fn apply(&self, plane: &mut [u8], stride: usize, light: bool, white: f32) {
+        let Area { x, y, w, h } = self.crop;
+        let mut raw = Vec::with_capacity(w * h);
+        for j in y..y + h {
+            raw.extend_from_slice(&plane[j * stride + x..j * stride + x + w]);
+        }
+        let stats = Stats::new(&raw, w, &self.mask);
+        let mut inverse = raw.clone();
+        if light {
+            for &i in &self.pixels {
+                let a = self.opacity[i].min(0.78);
+                inverse[i] = ((raw[i] as f32 - a * white) / (1. - a))
+                    .round()
+                    .clamp(0., 255.) as u8;
+            }
+        }
+        for &i in &self.pixels {
+            let (px, py) = (i % w, i / w);
+            let mut r = self.radius;
+            let (mut mean, mut var, mut count) = stats.at(px, py, r);
+            while count < r.max(6) && r < w.max(h) {
+                r = r * 3 / 2 + 1;
+                (mean, var, count) = stats.at(px, py, r);
+            }
+            if count == 0 {
+                continue;
+            }
+            if light {
+                let mut values = [0u8; 25];
+                for (k, v) in values.iter_mut().enumerate() {
+                    *v = inverse[(py + k / 5).saturating_sub(2).min(h - 1) * w
+                        + (px + k % 5).saturating_sub(2).min(w - 1)];
+                }
+                let mid = *values.select_nth_unstable(12).1 as f32;
+                let detail = var / (var + if white == 235. { 240. } else { 150. });
+                let preserve = if self.opacity[i] > 0.90 { 0.12 } else { 1. };
+                mean += (mid - mean) * detail * preserve;
+                // A narrow dark contour may pass through the entire mask. Follow
+                // its direction in the recovered signal instead of averaging it away.
+                if white == 235.
+                    && px >= 4
+                    && py >= 4
+                    && px + 4 < w
+                    && py + 4 < h
+                    && inverse[i] as f32 + 30. < mean
+                {
+                    let mut best = 255.;
+                    for off in [1, w, w - 1, w + 1] {
+                        let mut line = [
+                            inverse[i - 2 * off],
+                            inverse[i - off],
+                            inverse[i],
+                            inverse[i + off],
+                            inverse[i + 2 * off],
+                        ];
+                        line.sort_unstable();
+                        let support = (line[2] as f32 + line[3] as f32) * 0.5;
+                        if support < best {
+                            best = support;
+                        }
+                    }
+                    if best + 24. < mean
+                        && (self.opacity[i] < 0.12 || (self.opacity[i] - 0.5).abs() < 0.125)
+                    {
+                        let weight = ((mean - best - 24.) / 45.).clamp(0., 1.);
+                        mean += (best - mean) * weight * 0.9;
+                    }
+                }
+            }
+            plane[(py + y) * stride + px + x] = mean.round().clamp(0., 255.) as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rectangle_clamps_and_aligns() {
+        assert_eq!(
+            Area::from_points([123, 75], [3, 7], 100, 60),
+            Some(Area {
+                x: 2,
+                y: 6,
+                w: 98,
+                h: 54
+            })
+        );
+        assert!(Area::from_points([0, 0], [2, 2], 100, 60).is_none());
+    }
+    #[test]
+    fn repairs_only_during_range() {
+        for mode in [Mode::Light, Mode::Fill] {
+            let a = Area {
+                x: 0,
+                y: 0,
+                w: 20,
+                h: 20,
+            };
+            let mut f = vec![128; 64 * 48 * 3 / 2];
+            f[..64 * 48].fill(54);
+            for y in 5..13 {
+                f[64 * y + 7..64 * y + 12].fill(146);
+            }
+            let c = a.padded(64, 48);
+            let crop = (0..c.h)
+                .flat_map(|y| f[y * 64..y * 64 + c.w].iter().copied())
+                .collect();
+            let r = Repair::calibrate(
+                Region {
+                    area: a,
+                    mask: None,
+                    enabled: true,
+                    mode,
+                    start: 1.,
+                    end: 2.,
+                },
+                64,
+                48,
+                &[crop],
+            )
+            .unwrap();
+            let original = f.clone();
+            r.apply(&mut f, 64, 48, 0.);
+            r.apply(&mut f, 64, 48, 2.);
+            assert_eq!(f, original);
+            r.apply(&mut f, 64, 48, 1.);
+            assert_eq!(f[64 * 6 + 8], 54);
+            assert_eq!(f[40 * 64 + 1], 54);
+        }
+    }
+}

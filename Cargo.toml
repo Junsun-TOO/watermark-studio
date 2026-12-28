@@ -1,0 +1,16 @@
+[package]
+name = "watermark-studio"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"] }
+rfd = { version = "0.15.3", default-features = false }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 2
+strip = true
+
+[features]
+ui-check = []
