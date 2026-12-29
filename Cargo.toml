@@ -1,10 +1,14 @@
 [package]
 name = "watermark-studio"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 
 [dependencies]
-eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"] }
+windows = {version="0.62.2",optional=true,features=["Win32_UI_Shell","Win32_System_Com"]}
+webview2-com = {version="0.39.1",optional=true}
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+serde = { version = "1.0", features = ["derive", "rc"] }
+tauri = { version = "2", features = ["custom-protocol"] }
 rfd = { version = "0.15.3", default-features = false }
 serde_json = "1.0"
 
@@ -12,5 +16,8 @@ serde_json = "1.0"
 opt-level = 2
 strip = true
 
+[build-dependencies]
+tauri-build = "2"
+
 [features]
-ui-check = []
+ui-check = ["dep:windows","dep:webview2-com"]

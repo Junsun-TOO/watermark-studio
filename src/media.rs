@@ -1,3 +1,4 @@
+use crate::encoding::{devices, Control, Engine, Outcome, Settings};
 use crate::repair::{Mode, Region, Repair};
 use std::os::windows::process::CommandExt;
 use std::{
@@ -22,6 +23,9 @@ pub struct Video {
     pub duration: f64,
     pub hd: bool,
     pub copy_audio: bool,
+    pub web_audio: bool,
+    pub audio_tracks: u32,
+    pub audio_rate: u32,
     pub sar: String,
 }
 impl Video {
@@ -40,7 +44,7 @@ impl Video {
         )
     }
 }
-fn cmd(name: &str) -> Command {
+pub(crate) fn cmd(name: &str) -> Command {
     let local = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|p| p.join(format!("{name}.exe"))));
@@ -164,6 +168,25 @@ pub fn inspect(path: PathBuf) -> Res<Video> {
         duration,
         hd,
         copy_audio,
+        web_audio: streams
+            .iter()
+            .filter(|s| s["codec_type"] == "audio")
+            .all(|s| matches!(s["codec_name"].as_str(), Some("opus" | "vorbis"))),
+        audio_tracks: streams
+            .iter()
+            .filter(|s| s["codec_type"] == "audio")
+            .count() as u32,
+        audio_rate: streams
+            .iter()
+            .filter(|s| s["codec_type"] == "audio")
+            .map(|s| {
+                s["bit_rate"]
+                    .as_str()
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .unwrap_or(192000)
+                    / 1000
+            })
+            .sum(),
         sar,
     })
 }
@@ -198,7 +221,7 @@ pub fn rgb(v: &Video, frame: &[u8]) -> Vec<u8> {
     } else {
         (409, 100, 208, 516)
     };
-    for (i, p) in out.chunks_exact_mut(3).enumerate() {
+    for (i, p) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         let j = n + (i / v.w / 2) * (v.w / 2) + (i % v.w) / 2;
         let y = (frame[i] as i32 - 16) * 298 + 128;
         let u = frame[j] as i32 - 128;
@@ -219,15 +242,8 @@ impl Drop for Running {
         let _ = self.0.wait();
     }
 }
-fn check(stop: &Stop) -> Res<()> {
-    if stop.load(Ordering::Relaxed) {
-        Err("已取消".into())
-    } else {
-        Ok(())
-    }
-}
-fn calibrate(v: &Video, r: &Region, stop: &Stop) -> Res<Repair> {
-    check(stop)?;
+fn calibrate(v: &Video, r: &Region, ctl: &Control) -> Res<Repair> {
+    ctl.checkpoint()?;
     let c = r.area.padded(v.w, v.h);
     let mut samples = vec![];
     if r.mode == Mode::Light {
@@ -270,7 +286,7 @@ fn calibrate(v: &Video, r: &Region, stop: &Stop) -> Res<Repair> {
         );
         let mut pipe = f.0.stdout.take().unwrap();
         for _ in 0..num {
-            check(stop)?;
+            ctl.checkpoint()?;
             let mut b = vec![0; c.w * c.h];
             if pipe.read_exact(&mut b).is_err() {
                 break;
@@ -282,15 +298,25 @@ fn calibrate(v: &Video, r: &Region, stop: &Stop) -> Res<Repair> {
             return Err("多帧采样失败，请检查视频或切换到区域填补".into());
         }
     }
-    check(stop)?;
+    ctl.checkpoint()?;
     Repair::calibrate(r.clone(), v.w, v.h, &samples)
 }
 pub fn prepare(v: &Video, regions: &[Region], stop: &Stop) -> Res<Vec<Repair>> {
+    prepare_control(
+        v,
+        regions,
+        &Control {
+            stop: stop.clone(),
+            ..Default::default()
+        },
+    )
+}
+pub fn prepare_control(v: &Video, regions: &[Region], ctl: &Control) -> Res<Vec<Repair>> {
     regions
         .iter()
         .enumerate()
         .filter(|(_, r)| r.enabled)
-        .map(|(i, r)| calibrate(v, r, stop).map_err(|e| format!("区域 {}  {e}", i + 1)))
+        .map(|(i, r)| calibrate(v, r, ctl).map_err(|e| format!("区域 {}  {e}", i + 1)))
         .collect()
 }
 pub fn apply(v: &Video, t: f64, frame: &mut [u8], plans: &[Repair]) {
@@ -314,11 +340,30 @@ fn stderr(c: &mut Child) -> thread::JoinHandle<String> {
         err(&buf)
     })
 }
+static NEXT_PART: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 struct PartialFile(PathBuf);
 impl Drop for PartialFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+// Move within the output directory without replacing a file created by another process.
+fn commit_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    };
+    let (src, dst) = (wide(src), wide(dst));
+    // SAFETY: both UTF-16 buffers are NUL-terminated and live until the synchronous call returns.
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(src.as_ptr(), dst.as_ptr()) }
+        == 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 pub fn export(
     v: &Video,
@@ -328,7 +373,78 @@ pub fn export(
     stop: &Stop,
     progress: impl Fn(f32),
 ) -> Res<usize> {
-    check(stop)?;
+    let opt = Settings {
+        quality: crf,
+        engine: Engine::Cpu,
+        ..Settings::default()
+    };
+    export_with(
+        v,
+        plans,
+        dest,
+        &opt,
+        &Control {
+            stop: stop.clone(),
+            ..Default::default()
+        },
+        |n, _| progress(n),
+    )
+    .map(|r| r.frames)
+}
+pub fn export_with(
+    v: &Video,
+    plans: &[Repair],
+    dest: &Path,
+    opt: &Settings,
+    ctl: &Control,
+    progress: impl Fn(f32, Engine),
+) -> Res<Outcome> {
+    ctl.checkpoint()?;
+    opt.validate()?;
+    let (w, h) = opt.dimensions(v);
+    if w * h > 40_000_000 {
+        return Err("目标分辨率过大".into());
+    }
+    let engine = if opt.engine == Engine::Cpu {
+        Engine::Cpu
+    } else {
+        devices().choose(opt.codec, opt.engine)
+    };
+    let fallback = (opt.engine != Engine::Auto && engine != opt.engine)
+        .then(|| format!("{} 不可用，已改用 CPU", opt.engine.label()));
+    let run = |e| {
+        progress(0., e);
+        export_once(v, plans, dest, opt, ctl, e, |f| progress(f, e))
+    };
+    match run(engine) {
+        Ok(frames) => Ok(Outcome {
+            frames,
+            engine,
+            fallback,
+        }),
+        Err(e) if engine != Engine::Cpu && e.starts_with("编码失败") => {
+            ctl.checkpoint()?;
+            let frames = run(Engine::Cpu)
+                .map_err(|cpu| format!("{} 失败，CPU 重试也失败。{cpu}", engine.label()))?;
+            Ok(Outcome {
+                frames,
+                engine: Engine::Cpu,
+                fallback: Some(e),
+            })
+        }
+        Err(e) => Err(e),
+    }
+}
+fn export_once(
+    v: &Video,
+    plans: &[Repair],
+    dest: &Path,
+    opt: &Settings,
+    ctl: &Control,
+    engine: Engine,
+    progress: impl Fn(f32),
+) -> Res<usize> {
+    ctl.checkpoint()?;
     if dest.exists() {
         return Err("文件已存在，请换一个文件名，以免覆盖原文件".into());
     }
@@ -336,12 +452,14 @@ pub fn export(
         return Err("请先在画面上框选水印".into());
     }
     let part = dest.with_file_name(format!(
-        ".clean-{}-{}.mp4",
+        ".clean-{}-{}-{}.{}",
         std::process::id(),
+        NEXT_PART.fetch_add(1, Ordering::Relaxed),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_nanos()
+            .as_nanos(),
+        opt.format.ext()
     ));
     if part.exists() {
         return Err("临时文件名冲突，请重试".into());
@@ -387,16 +505,6 @@ pub fn export(
     .args([
         "-map",
         "0:v:0",
-        "-map",
-        "1:a?",
-        "-vf",
-        &format!("setsar={}", v.sar.replace(':', "/")),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        &crf.to_string(),
         "-color_range",
         "tv",
         "-colorspace",
@@ -405,14 +513,9 @@ pub fn export(
     if v.hd {
         enc.args(["-color_primaries", "bt709", "-color_trc", "bt709"]);
     }
-    if v.copy_audio {
-        enc.args(["-c:a", "copy"]);
-    } else {
-        enc.args(["-c:a", "aac", "-b:a", "192k"]);
-    }
+    opt.configure(&mut enc, v, engine);
     let mut enc = Running(
-        enc.args(["-movflags", "+faststart"])
-            .arg(&tmp.0)
+        enc.arg(&tmp.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -425,7 +528,7 @@ pub fn export(
     let mut frame = vec![0; v.bytes()];
     let mut count = 0;
     loop {
-        check(stop)?;
+        ctl.checkpoint()?;
         if input.read(&mut frame[..1]).map_err(io)? == 0 {
             break;
         }
@@ -447,13 +550,13 @@ pub fn export(
         return Err(format!("解码失败  {}", de.join().unwrap_or_default()));
     }
     if !enc.0.wait().map_err(io)?.success() {
-        return Err(format!("导出失败  {}", ee.join().unwrap_or_default()));
+        return Err(format!("编码失败  {}", ee.join().unwrap_or_default()));
     }
-    check(stop)?;
+    ctl.checkpoint()?;
     if dest.exists() {
         return Err("输出文件已存在，请换名导出".into());
     }
-    std::fs::rename(&tmp.0, dest).map_err(io)?;
+    commit_file(&tmp.0, dest).map_err(io)?;
     Ok(count)
 }
 

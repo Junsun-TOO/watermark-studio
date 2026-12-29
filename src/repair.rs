@@ -1,5 +1,5 @@
 //! Local YUV repair. Uniformly sampled luma frames are used only for calibration.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Area {
     pub x: usize,
     pub y: usize,
@@ -39,12 +39,12 @@ impl Area {
         }
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     Light,
     Fill,
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Region {
     pub area: Area,
     /// Source-resolution brush coverage inside area. None means a full rectangle.

@@ -8,12 +8,20 @@ if (Test-Path -LiteralPath '.tools\cargo\bin\cargo.exe') {
 }
 cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
-cargo test --release --lib --locked
+cargo test --release --locked --lib --test v03
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-$folder = Join-Path $PSScriptRoot 'dist\净影-0.2.0'
+$folder = Join-Path $PSScriptRoot 'dist\净影-0.3.0-Tauri'
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
-Copy-Item -LiteralPath 'target\release\watermark-studio.exe' -Destination "$folder\净影.exe" -Force
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+Copy-Item -LiteralPath (Join-Path $targetDir 'release\watermark-studio.exe') -Destination "$folder\净影.exe" -Force
+$images = Join-Path $folder 'docs\images'
+New-Item -ItemType Directory -Path $images -Force | Out-Null
+Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png' -Destination $images -Force
 Copy-Item -LiteralPath 'README.md' -Destination "$folder\使用说明.txt" -Force
+Copy-Item -LiteralPath 'README.md','README.en.md','CHANGELOG.md' -Destination $folder -Force
+if (Test-Path -LiteralPath '.tools\THIRD-PARTY-NOTICES-0.3.0-Tauri.txt') {
+    Copy-Item -LiteralPath '.tools\THIRD-PARTY-NOTICES-0.3.0-Tauri.txt' -Destination "$folder\THIRD-PARTY-NOTICES.txt" -Force
+}
 if ($Portable) {
     $ff = (Get-Command ffmpeg.exe).Source
     $probe = (Get-Command ffprobe.exe).Source
@@ -27,6 +35,6 @@ if ($Portable) {
       'Windows build https://github.com/yt-dlp/FFmpeg-Builds',
       'Source https://github.com/FFmpeg/FFmpeg',
       (& $ff -version), (& $ff -hide_banner -L)) | Set-Content -LiteralPath "$folder\FFmpeg-NOTICE.txt" -Encoding utf8
-    Compress-Archive -LiteralPath $folder -DestinationPath "$PSScriptRoot\dist\净影-0.2.0-Windows-x64.zip" -CompressionLevel Fastest -Force
+    Compress-Archive -LiteralPath $folder -DestinationPath "$PSScriptRoot\dist\净影-0.3.0-Tauri-Windows-x64.zip" -CompressionLevel Fastest -Force
 }
 Get-ChildItem -LiteralPath $folder | Select-Object Name,Length

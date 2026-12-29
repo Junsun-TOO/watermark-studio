@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>净影 · Watermark Studio</title>
+    <link rel="stylesheet" href="studio.css" />
+    <script src="icons.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div id="brand">
+        <svg viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="currentColor" />
+          <path
+            d="M8 14v8m5-12v16m5-19v22m5-18v14m5-10v6"
+            fill="none"
+            stroke="var(--contrast)"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          /></svg
+        ><strong data-i="净影|Watermark Studio"></strong>
+      </div>
+      <nav>
+        <button id="editorTab" class="on" data-icon="video" data-i="视频编辑|Editor"></button
+        ><button id="batchTab" data-icon="layers">
+          <span data-i="批量处理|Batch"></span><small id="count"></small>
+        </button>
+      </nav>
+      <div class="push"></div>
+      <button class="bare" id="lang" data-icon="lang" title="English / 简体中文"><span>EN</span></button>
+      <button
+        class="bare square"
+        id="appearance"
+        data-icon="palette"
+        data-tip="外观设置|Appearance"
+      ></button>
+      <i class="rule"></i
+      ><button
+        id="open"
+        data-icon="folder"
+        data-i="打开视频|Open video"
+        data-tip="打开视频 · Ctrl + O|Open video · Ctrl + O"
+      ></button>
+      <button class="primary" id="export" data-icon="export" data-i="导出视频|Export" disabled></button>
+    </header>
+    <main id="editor">
+      <section class="workspace">
+        <div class="tools row">
+          <div class="group" id="tools">
+            <button
+              data-tool="rect"
+              data-icon="rect"
+              class="on"
+              data-i="矩形|Rectangle"
+              data-tip="矩形 · R|Rectangle · R"
+            ></button>
+            <button
+              data-tool="brush"
+              data-icon="brush"
+              data-i="画笔|Brush"
+              data-tip="画笔 · B|Brush · B"
+            ></button>
+            <button
+              data-tool="erase"
+              data-icon="erase"
+              data-i="橡皮擦|Eraser"
+              data-tip="橡皮擦 · E|Eraser · E"
+            ></button>
+          </div>
+          <i class="rule"></i
+          ><button
+            class="bare square"
+            id="undo"
+            data-icon="undo"
+            data-tip="撤销 · Ctrl + Z|Undo · Ctrl + Z"
+            disabled
+          ></button
+          ><button
+            class="bare square"
+            id="redo"
+            data-icon="redo"
+            data-tip="重做 · Ctrl + Y|Redo · Ctrl + Y"
+            disabled
+          ></button>
+          <div class="push"></div>
+          <div id="views" class="group">
+            <button data-view="edit" class="on" data-i="编辑|Edit"></button
+            ><button data-view="result" data-i="修复|Result"></button
+            ><button data-view="side" data-i="分屏|Split"></button
+            ><button data-view="wipe" data-i="滑动|Wipe"></button>
+          </div>
+        </div>
+        <div id="stage">
+          <div id="empty">
+            <div class="illustration">
+              <svg viewBox="0 0 204 144" fill="none">
+                <defs>
+                  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1">
+                    <stop stop-color="currentColor" stop-opacity=".27" />
+                    <stop offset="1" stop-color="currentColor" stop-opacity=".04" />
+                  </linearGradient>
+                </defs>
+                <g transform="rotate(-12 95 67)">
+                  <rect
+                    x="34"
+                    y="25"
+                    width="119"
+                    height="87"
+                    rx="13"
+                    fill="var(--base)"
+                    stroke="currentColor"
+                    stroke-opacity=".32"
+                    stroke-width="1.5"
+                  />
+                  <rect x="34" y="25" width="119" height="87" rx="13" fill="url(#shade)" />
+                </g>
+                <rect
+                  x="47"
+                  y="34"
+                  width="123"
+                  height="88"
+                  rx="12"
+                  fill="var(--panel)"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                />
+                <rect x="53" y="40" width="111" height="76" rx="8" fill="url(#shade)" />
+                <path
+                  d="m54 96 27-26q5-5 10 0l29 28 14-13q5-5 10 0l19 18v5q0 8-8 8H61q-8 0-8-8z"
+                  fill="currentColor"
+                  opacity=".24"
+                />
+                <circle cx="122" cy="63" r="9" fill="currentColor" opacity=".76" />
+                <path
+                  d="M113 89h46v21h-46z"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-dasharray="4 3"
+                  rx="3"
+                />
+                <path
+                  d="M168 9c2 15 4 17 18 19-14 2-16 4-18 19-2-15-4-17-18-19 14-2 16-4 18-19Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M30 98q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10Z"
+                  fill="currentColor"
+                  opacity=".7"
+                />
+              </svg>
+            </div>
+            <h1 data-i="拖入视频，开始修复|Drop a video to get started"></h1>
+            <p
+              data-i="支持 MP4、MOV、MKV、AVI、WebM 等格式|Supports MP4, MOV, MKV, AVI, WebM and more"
+            ></p>
+            <button
+              class="primary large"
+              id="pick"
+              data-icon="plus"
+              data-i="选择视频|Choose video"
+            ></button>
+            <div
+              class="helper"
+              data-i="拖入多个视频或文件夹可批量处理|Drop multiple files or a folder for batch processing"
+            ></div>
+          </div>
+          <canvas id="screen" hidden></canvas>
+          <div id="busy" hidden>
+            <div class="spinner"></div>
+            <span></span><button id="cancelPreview" data-i="取消|Cancel"></button>
+          </div>
+        </div>
+        <div id="transport">
+          <div class="row">
+            <button
+              class="bare square"
+              id="prev"
+              data-icon="prev"
+              data-tip="上一帧|Previous frame"
+            ></button
+            ><button
+              class="play square"
+              id="play"
+              data-icon="play"
+              data-tip="播放 / 暂停|Play / pause"
+            ></button
+            ><button
+              id="next"
+              class="bare square"
+              data-icon="next"
+              data-tip="下一帧|Next frame"
+            ></button>
+            <time id="clock">00:00.000</time><span class="dim">/</span
+            ><time id="duration">00:00.000</time>
+            <div class="push"></div>
+            <span id="meta" class="dim"></span
+            ><button
+              id="fit"
+              class="bare"
+              data-icon="fit"
+              data-i="适应窗口|Fit"
+              data-tip="重置显示比例|Reset zoom"
+            ></button>
+          </div>
+          <div id="track">
+            <div id="ticks"></div>
+            <div id="range"></div>
+            <input type="range" id="seek" min="0" max="1" value="0" step=".001" aria-label="Timeline" />
+          </div>
+        </div>
+      </section>
+      <aside id="inspect">
+        <div class="asideScroll">
+          <div class="row">
+            <h2 data-i="水印选区|Selections"></h2>
+            <small id="layersCount">0</small>
+            <div class="push"></div>
+            <button class="text" id="addLayer" data-icon="plus" data-i="新选区|New"></button>
+          </div>
+          <div id="layers"></div>
+          <div class="divider"></div>
+          <div class="row"><h2 data-i="修复方式|Repair method"></h2></div>
+          <div class="modes">
+            <button data-mode="Light">
+              <i data-icon="sun"></i>
+              <div>
+                <b data-i="浅色文字|Light text"></b
+                ><span data-i="适合白色、半透明的固定水印|For white or translucent text"></span>
+              </div>
+              <i class="radio"></i>
+            </button>
+            <button data-mode="Fill">
+              <i data-icon="magic"></i>
+              <div>
+                <b data-i="区域填补|Region fill"></b
+                ><span data-i="适合实心标志、不规则图案|For solid or irregular logos"></span>
+              </div>
+              <i class="radio"></i>
+            </button>
+          </div>
+          <div id="brushSize" hidden>
+            <label class="row"
+              ><span data-i="笔刷半径|Brush radius"></span
+              ><input id="radius" type="range" min="2" max="150" value="28" /><output
+                >28 px</output
+              ></label
+            >
+          </div>
+          <section id="properties">
+            <div class="divider"></div>
+            <h2 data-i="位置与尺寸|Position & size"></h2>
+            <div id="coords" class="grid"></div>
+            <div class="divider"></div>
+            <h2 data-i="生效时段|Active interval"></h2>
+            <div id="interval" class="grid"></div>
+          </section>
+        </div>
+        <div class="foot">
+          <div class="row">
+            <label data-i="导出画质|Export quality"></label>
+            <div class="push"></div>
+            <span class="dim" id="summary"></span>
+          </div>
+          <div id="quality" class="group">
+            <button data-quality="23" data-i="标准|Standard"></button
+            ><button data-quality="18" data-i="高清|High"></button
+            ><button data-quality="15" data-i="精细|Fine"></button>
+          </div>
+          <button
+            id="preview"
+            class="primary wide"
+            data-icon="compare"
+            data-i="预览修复效果|Preview repair"
+          ></button>
+        </div>
+      </aside>
+    </main>
+    <main id="batch" hidden>
+      <section class="queue">
+        <div class="row">
+          <h1 data-i="任务队列|Batch queue"></h1>
+          <div class="push"></div>
+          <button id="addFolder" data-icon="folder" data-i="添加文件夹|Add folder"></button
+          ><button id="addVideos" data-icon="plus" data-i="添加视频|Add videos"></button>
+        </div>
+        <div id="recipe"></div>
+        <div class="row" id="controls"></div>
+        <div id="jobs"></div>
+      </section>
+      <aside id="batchOptions"></aside>
+    </main>
+    <footer class="row">
+      <i class="dot"></i><span id="file"></span>
+      <div class="push"></div>
+      <span id="engine"></span><i class="rule"></i><i data-icon="shield"></i
+      ><span data-i="本地处理|Local processing"></span>
+    </footer>
+    <dialog id="prefs">
+      <div class="row">
+        <h2 data-i="外观设置|Appearance"></h2>
+        <div class="push"></div>
+        <button class="square bare close" data-icon="x" data-tip="关闭|Close"></button>
+      </div>
+      <h3 data-i="界面模式|Theme"></h3>
+      <div id="theme" class="group">
+        <button data-theme="dark" data-icon="moon" data-i="深色|Dark"></button
+        ><button data-theme="light" data-icon="sun" data-i="浅色|Light"></button
+        ><button data-theme="auto" data-icon="desktop" data-i="跟随系统|System"></button>
+      </div>
+      <h3 data-i="主题色|Accent color"></h3>
+      <div class="row" id="swatches"></div>
+      <div class="row custom">
+        <input type="color" id="tint" aria-label="Custom color" /><input
+          id="hex"
+          maxlength="7"
+          aria-label="HEX"
+        />
+        <div class="push"></div>
+        <button id="resetColor" class="text" data-i="恢复默认|Reset"></button>
+      </div>
+      <h3 data-i="界面语言|Language"></h3>
+      <div id="languages" class="group">
+        <button data-locale="zh">简体中文</button><button data-locale="en">English</button>
+      </div>
+    </dialog>
+    <dialog id="output">
+      <div class="row">
+        <h1 data-i="导出视频|Export video"></h1>
+        <div class="push"></div>
+        <button class="square bare close" data-icon="x" data-tip="关闭|Close"></button>
+      </div>
+      <div id="exportMeta"></div>
+      <div id="singleOptions"></div>
+      <div id="singleActions"></div>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+    <div id="drop" hidden data-i="松开以添加视频|Drop to add videos"></div>
+  </body>
+</html>
