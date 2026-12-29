@@ -16,7 +16,7 @@ $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target
 Copy-Item -LiteralPath (Join-Path $targetDir 'release\watermark-studio.exe') -Destination "$folder\净影.exe" -Force
 $images = Join-Path $folder 'docs\images'
 New-Item -ItemType Directory -Path $images -Force | Out-Null
-Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png' -Destination $images -Force
+Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png','docs\images\editor.en.png','docs\images\appearance.en.png' -Destination $images -Force
 Copy-Item -LiteralPath 'README.md' -Destination "$folder\使用说明.txt" -Force
 Copy-Item -LiteralPath 'README.md','README.en.md','CHANGELOG.md' -Destination $folder -Force
 if (Test-Path -LiteralPath '.tools\THIRD-PARTY-NOTICES-0.3.0-Tauri.txt') {

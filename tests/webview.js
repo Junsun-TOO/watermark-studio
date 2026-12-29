@@ -18,6 +18,30 @@
     check(typeof queue !== 'undefined' && !!queue, 'startup')
     prefs = { ...defaults }
     language()
+    // Capture documentation without opening a user's video or loading their queue.
+    if (!window.testFile) {
+      for (let i = 0; !devices && i < 120; i++) await sleep(100)
+      for (const locale of ['zh', 'en']) {
+        prefs = { ...defaults }
+        language()
+        if (locale === 'en') $('lang').click()
+        await sleep(350)
+        check($('open').textContent.trim() === (locale === 'en' ? 'Open video' : '打开视频'), locale + ' editor')
+        await capture('editor' + locale)
+        $('appearance').click()
+        await sleep(150)
+        document.querySelector('[data-theme="light"]').click()
+        await sleep(150)
+        $('hex').value = '#7357d8'
+        $('hex').dispatchEvent(new Event('change', { bubbles: true }))
+        await sleep(300)
+        check($('prefs').open && !dark && prefs.language === locale, locale + ' appearance')
+        await capture('appearance' + locale)
+        $('prefs').close()
+        await sleep(200)
+      }
+      return
+    }
     await capture('empty')
     $('appearance').click()
     await sleep(100)

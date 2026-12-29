@@ -1,4 +1,4 @@
-# Watermark Studio 0.3.0 · 净影
+# Watermark Studio 0.3.0
 
 [简体中文](./README.md) · **English**
 
@@ -6,9 +6,18 @@ Watermark Studio is a Windows x64 video editor for fixed watermarks. Draw a rect
 
 **[Download v0.3.0 for Windows x64](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/Watermark-Studio-v0.3.0-Windows-x64.zip)** · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/Watermark-Studio-v0.3.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.3.0)
 
-The **portable ZIP** includes FFmpeg and FFprobe. Extract the entire archive and run `净影.exe`. For **Lite**, place `ffmpeg.exe` and `ffprobe.exe` beside the app or add them to `PATH`. Both editions require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The GitHub source archives are for developers.
+Extract the ZIP and run `净影.exe`. If the app opens in Chinese, click **EN** in the upper-right corner, next to the palette icon. The app switches to English immediately and remembers your choice.
 
-![Watermark Studio editor](./docs/images/editor.png)
+![Watermark Studio in English with the Editor tab, selection tools, and repair settings](./docs/images/editor.en.png)
+
+## Which download should I choose?
+
+| Windows x64 package | What you need |
+| --- | --- |
+| **Portable** | Includes FFmpeg and FFprobe. Keep both executables beside the app. |
+| **Lite** | Supply `ffmpeg.exe` and `ffprobe.exe` in the app folder or on your `PATH`. |
+
+Both packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The GitHub source archives are for developers.
 
 ## What's new in v0.3.0
 
@@ -18,32 +27,30 @@ The **portable ZIP** includes FFmpeg and FFprobe. Extract the entire archive and
 
 ## Appearance and language
 
-Use **EN / 中文** in the top bar to switch languages without closing the video. Open the palette to choose Dark, Light, or System. Pick one of seven accent colors, use the color picker, or enter a six-digit HEX value. The app saves these preferences locally.
+Click the palette icon to open **Appearance**. Under **Language**, choose **English** or **简体中文**. To switch back to Simplified Chinese, click **中文** in the top bar.
 
-<details>
-<summary>View appearance settings</summary>
+Choose **Dark**, **Light**, or **System** under **Theme**. For **Accent color**, select a swatch, open the color picker, or enter a six-digit HEX value such as `#7357D8`. Changes apply immediately without clearing your selections or queue.
 
-![Light mode with a custom purple accent](./docs/images/appearance.png)
-
-</details>
+![Appearance in English with Light and English selected and a purple accent](./docs/images/appearance.en.png)
 
 ## Quick start
 
-1. Extract the entire ZIP and run `净影.exe`. Keep the bundled media tools in the same folder. Drag a video into the window or press **Ctrl + O**.
-2. For fixed white text, choose **Rectangle (矩形)** and leave a few pixels around the lettering. For a dark, solid, or irregular logo, paint over it with **Brush (画笔)**. Rectangles default to **Light text (浅色文字)**. New brush masks default to **Region fill (区域填补)**. You can change the method in the right panel.
-3. Drag inside a selection to move it, or drag one of its eight handles to resize it. You can also enter coordinates, width, and height in the right panel. Rectangle positions and dimensions snap to even pixels for YUV 4:2:0. The minimum rectangle size is 6 × 6 pixels.
-4. Use the brush to add to the selected mask or **Eraser (橡皮擦)** to cut holes in it. Click **New (新选区)** before painting another watermark that needs its own timing or repair method. The eye icon toggles a selection for both preview and export.
-5. Scrub the timeline or step through frames with the arrow keys. Click **Use playhead (取当前帧)** beside **Start (开始)** and **End (结束)**. The end marks the first frame to leave untouched. The accent bar shows the active interval. The selection outline turns orange outside it.
-6. Choose **Split (分屏)** for synchronized side-by-side playback, or **Wipe (滑动)** to drag a divider across the image. Double-click to center the divider. Hold **Space** to see the original. Preview playback is silent. Export retains audio by default.
-7. Click **Export (导出视频)**, review the encoding, size, and audio settings, then choose **Save video as… (选择位置并导出)**. Save to a new file and keep the input available until the export finishes. You can cancel the export. Existing files are preserved.
+1. Click **Open video**, press **Ctrl + O**, or drop a file onto the **Editor**.
+2. For a fixed white or translucent watermark, use **Rectangle** and select **Light text**. Leave a few pixels around the lettering. For a solid logo or irregular shape, choose **Brush** and **Region fill**. Use **Eraser** to remove parts of the mask.
+3. Drag the selection to move it or use the eight handles to resize it. For precise placement, edit **X**, **Y**, **W**, and **H** under **Position & size**. Coordinates and dimensions snap to even pixels. The minimum selection is 6 × 6 pixels.
+4. To repair only part of a clip, position the playhead and click **Use playhead** for **Start** and **End** under **Active interval**. The end marks the first frame to leave untouched. Use **New** for a separate selection with its own timing or repair method.
+5. Click **Preview repair**. Choose **Split** to see both views side by side, or **Wipe** to drag a divider across the frame. Hold **Space** to see the original. The eye icon in **Selections** toggles a region for both preview and export.
+6. Click **Export**, review the video and audio settings, and choose **Save video as…**. Choose a new filename. The original stays intact.
 
 ## Batch queue
 
-1. Mark the watermark in the editor and choose **Batch (批量处理)**. An empty queue includes the current video. Alternatively, drop multiple files or a folder, click **Edit selection (编辑选区)** on a task, draw a selection, and click **Apply to batch (应用到队列)**. Folder import reads the top level only and skips duplicate paths.
-2. Waiting tasks share one template. Each video scales rectangles and brush masks to its own dimensions and runs its own analysis. Choose footage with similar relative watermark positions. **Use current (套用当前选区)** replaces the template. Timing scales with the video duration by default. You can also use absolute seconds. Selections ending at the source end extend to the target end.
-3. Keep the source folders or select a shared output directory. Use `{name}` for the original stem and `{n}` for a three-digit sequence number, for example `{n}_{name}_clean`. The app adds the extension and numbers conflicting names.
-4. Choose one to three simultaneous videos and click **Start batch (开始处理)**. Pause, resume, or cancel one task or the queue. A failed task leaves the others running. Hover over an error for details, correct the problem, then use **Requeue (重新排队)** or **Retry failed (重试失败)** and start again.
-5. Queue records, paths, the template, and output preferences are stored in `%LOCALAPPDATA%\WatermarkStudio\queue.json`. Closing stops active tasks. On reopening, unfinished videos wait for a manual start and restart from the beginning. Clearing the queue removes its records and template while keeping the video files. Only one window can save the queue at a time.
+1. Mark a watermark in **Editor** and click **Batch**. An empty queue automatically includes the current video. Use **Add videos** or **Add folder** for more files. Folder import reads the top level only and skips duplicate paths.
+2. If you imported files first, click **Edit selection** on a waiting job, draw a selection, and click **Apply to batch**. **Use current** replaces the shared template with the current editor selections.
+3. Choose **Proportional** under **Timing** to scale intervals with clip duration, or **Seconds** to preserve timestamps. Rectangles and brush masks scale to each video's dimensions. An interval ending at the source video's end extends to the end of each target clip.
+4. Keep the source folders or click **Choose folder**. In **Filename**, use `{name}` for the original stem and `{n}` for a three-digit index. For example, `{n}_{name}_clean` produces `001_demo_clean.mp4` for the first MP4 export of `demo.mov`. The app numbers conflicting names automatically.
+5. Set **Parallel jobs** to 1, 2, or 3 and click **Start batch**. You can pause, resume, or cancel individual jobs or the whole queue. If a job fails, hover over the error for details, correct the issue, and click **Requeue** or **Retry failed**.
+
+**Queue recovery** — The app stores paths, the shared template, and export preferences in `%LOCALAPPDATA%\WatermarkStudio\queue.json`. When you reopen the app, unfinished jobs wait for you to click **Start batch** and then restart from the beginning. **Clear** removes queue records and the template while keeping your files. Only one window can save the queue at a time.
 
 ## Export options
 
@@ -58,7 +65,7 @@ Use **EN / 中文** in the top bar to switch languages without closing the video
 | --- | --- |
 | Rectangle, brush, eraser | R, B, E |
 | Decrease or increase brush size | `[`, `]` |
-| Edit, repaired view, split, wipe | 1, 2, 3, 4 |
+| Edit, Result, Split, Wipe | 1, 2, 3, 4 |
 | Show the original temporarily | Hold Space |
 | Duplicate or delete a selection | Ctrl + D, Delete |
 | Undo or redo | Ctrl + Z, Ctrl + Y or Ctrl + Shift + Z |
@@ -73,7 +80,7 @@ The editor remembers the last 60 selection edits for the current video. Each dra
 - **Light text.** Starting at each selection’s start time, the app samples up to 90 frames over at most 30 seconds to estimate the shape and opacity of light strokes. A changing background helps separate the watermark from the scene. For a static background or a faint or intermittent logo, adjust the time range or try Region fill.
 - **Region fill.** Only masked pixels are filled. Unpainted areas and holes made with the eraser remain intact. Keep subtitles you want to preserve outside the mask. Fully hidden textures cannot be recovered exactly. Fine lines, fast motion, and high-contrast edges can show blur, ghosting, or breaks.
 - **Preview and export.** Silent previews run at up to 18 fps. The default is constant-frame-rate H.264 in 8-bit YUV 4:2:0. Burned-in subtitles remain in the picture. Separate subtitle tracks, chapters, and attachments are omitted. Odd dimensions round up to even values. Rotated video is exported in its displayed orientation, and variable-frame-rate video is resampled. Use SDR footage for best results. The app is not tuned for HDR color grading.
-- **Quality.** Standard (标准), HD (高清), and Fine (精细) use quality values of 23, 18, and 15 respectively. Results vary by encoder. Higher quality usually produces larger files.
+- **Quality.** **Standard**, **High**, and **Fine** use quality values of 23, 18, and 15 respectively. Results vary by encoder. Higher quality usually produces larger files.
 
 ## Build and test
 
@@ -103,7 +110,7 @@ Set `TEST_AREA` to four even pixel values in the order left, top, width, height.
 
 ### Interface test
 
-Use a 1440 × 1080 clip with fixed light text near (1080, 584). The WebView2 smoke test checks language, colors, compact layout, selection editing, playback, repair, and batch export. It uses an isolated task queue and writes output under `checks/`.
+To capture the English and Chinese documentation screenshots, run the command below without a video argument. For the full smoke test, use a 1440 × 1080 clip with fixed light text near (1080, 584). The WebView2 smoke test checks language, colors, compact layout, selection editing, playback, repair, and batch export. It uses an isolated task queue and writes output under `checks/`.
 
 ```powershell
 $env:WATERMARK_UI_CHECK = "1"

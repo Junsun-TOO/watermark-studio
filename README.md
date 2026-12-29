@@ -18,14 +18,11 @@
 
 ## 外观与语言
 
-点击右上角的 **EN / 中文** 即可切换语言，无需关闭当前视频。点击调色板选择深色、浅色或跟随系统。主题色可以从七种预设中选择，也可以用取色器或输入六位 HEX 色值。设置会自动保存在本机。
+点击右上角的 **EN** 切换到英文，点击 **中文** 切回简体中文。也可以点击调色板，在「外观设置」的「界面语言」中选择语言。切换时会保留当前视频、选区与队列。
 
-<details>
-<summary>查看外观设置</summary>
+在「界面模式」中选择深色、浅色或跟随系统。主题色可以从七种预设中选择，也可以用取色器或输入六位 HEX 色值。设置会自动保存在本机。
 
 ![浅色模式与自定义紫色主题](./docs/images/appearance.png)
-
-</details>
 
 ## 快速上手
 
@@ -99,7 +96,7 @@ cargo test --release --test video round_trip -- --ignored --nocapture
 
 测试选框的四个值按左、上、宽、高填写偶数像素。默认测试浅色文字。设置环境变量 FILL 为 1 可测试区域填补。测试输出必须是新路径。
 
-在项目根目录设置 `$env:WATERMARK_UI_CHECK = "1"`，再用 `cargo run --release --features ui-check -- "测试视频路径"` 运行 WebView2 集成测试。基准样片为 1440 × 1080，固定浅色水印位于 (1080, 584) 附近。测试会切换语言、配色和窗口尺寸，检查选区、播放、修复与队列导出。测试队列独立，报告、截图及视频写入 `checks/`，检查 `tauri-test.json` 的 `errors` 列表。测试后移除该环境变量。默认构建不包含测试入口。
+在项目根目录设置 `$env:WATERMARK_UI_CHECK = "1"`。运行 `cargo run --release --features ui-check` 可截取中英文编辑器和外观设置页。要测试完整流程，用 `cargo run --release --features ui-check -- "测试视频路径"` 运行 WebView2 集成测试。基准样片为 1440 × 1080，固定浅色水印位于 (1080, 584) 附近。测试会切换语言、配色和窗口尺寸，检查选区、播放、修复与队列导出。测试队列独立，报告、截图及视频写入 `checks/`，检查 `tauri-test.json` 的 `errors` 列表。测试后移除该环境变量。默认构建不包含测试入口。
 
 使用 cargo test --release --test video brush_hole_and_time_range_survive_encoding -- --ignored 可运行独立的画笔导出测试。它自动生成无声测试片，校验擦除区域、时间边界与停用状态。
 
