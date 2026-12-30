@@ -123,10 +123,75 @@ struct Plane {
     opacity: Vec<f32>,
     radius: usize,
     pixels: Vec<usize>,
+    fill: Option<Vec<Window>>,
 }
 pub struct Repair {
     pub region: Region,
     planes: Option<(Plane, Plane)>,
+}
+
+// The adaptive search depends on mask geometry only. Cache its bounds and
+// sample count once. At a clipped edge the available neighbours change, so
+// that frame takes the original masked-statistics path instead.
+struct Window {
+    left: u32,
+    right: u32,
+    rows: u32,
+    count: u32,
+}
+impl Window {
+    fn prepare(crop: Area, mask: &[u8], pixels: &[usize], radius: usize) -> Vec<Self> {
+        let Area { w, h, .. } = crop;
+        let stride = w + 1;
+        let counts = Self::integral(mask, w, |i| (mask[i] == 0) as u32);
+        pixels
+            .iter()
+            .map(|&i| {
+                let (x, y) = (i % w, i / w);
+                let mut r = radius;
+                loop {
+                    let top = y.saturating_sub(r);
+                    let rows = ((y + r + 1).min(h) - top) * stride;
+                    let left = top * stride + x.saturating_sub(r);
+                    let right = top * stride + (x + r + 1).min(w);
+                    let count = (counts[right + rows] - counts[right])
+                        - (counts[left + rows] - counts[left]);
+                    if count >= r.max(6) as u32 || r >= w.max(h) {
+                        break Self {
+                            left: left as u32,
+                            right: right as u32,
+                            rows: rows as u32,
+                            count,
+                        };
+                    }
+                    r = r * 3 / 2 + 1;
+                }
+            })
+            .collect()
+    }
+
+    fn integral(mask: &[u8], w: usize, value: impl Fn(usize) -> u32) -> Vec<u32> {
+        let stride = w + 1;
+        let mut data = vec![0; stride * (1 + mask.len() / w)];
+        for y in 0..mask.len() / w {
+            let mut row = 0;
+            for x in 0..w {
+                row += value(y * w + x);
+                let j = y * stride + x + 1;
+                data[j + stride] = data[j] + row;
+            }
+        }
+        data
+    }
+
+    fn mean(&self, sums: &[u32]) -> Option<u8> {
+        if self.count == 0 {
+            return None;
+        }
+        let (l, r, h) = (self.left as usize, self.right as usize, self.rows as usize);
+        let total = (sums[r + h] - sums[r]) - (sums[l + h] - sums[l]);
+        Some((total as f32 / self.count as f32).round() as u8)
+    }
 }
 
 // Summed areas allow us to omit all marked samples from a neighbourhood in constant time.
@@ -308,12 +373,16 @@ impl Repair {
             ca[k] += alpha[i] * 0.25;
         }
         let make = |crop: Area, mask: Vec<u8>, opacity: Vec<f32>, radius: usize| {
-            let pixels = mask
+            let pixels: Vec<_> = mask
                 .iter()
                 .enumerate()
                 .filter_map(|(i, &m)| (m > 0).then_some(i))
                 .collect();
+            // Bound memory for many large selections and keep 8-bit sums in u32.
+            let fill = (!text_mode && mask.len() <= 1_000_000)
+                .then(|| Window::prepare(crop, &mask, &pixels, radius));
             Plane {
+                fill,
                 crop,
                 mask,
                 opacity,
@@ -367,6 +436,14 @@ impl Region {
     // to averages. A chroma sample spans a 2x2 group of luma pixels.
     fn cover_plane(&self, plane: &mut [u8], stride: usize, a: Area, chroma: bool) {
         let block = if chroma { self.block / 2 } else { self.block };
+        if self.mode == Mode::Black && self.mask.is_none() {
+            let value = if chroma { 128 } else { 16 };
+            for y in a.y..a.y + a.h {
+                let start = y * stride + a.x;
+                plane[start..start + a.w].fill(value);
+            }
+            return;
+        }
         let selected = |x: usize, y: usize| {
             self.mask.as_ref().is_none_or(|m| {
                 if !chroma {
@@ -476,8 +553,25 @@ impl Plane {
             (0..stride as isize).contains(&(x + px as isize))
                 && (0..height).contains(&(y + py as isize))
         };
+        let in_bounds = inside(0, 0) && inside(w - 1, h - 1);
+        if let Some(windows) = self.fill.as_ref().filter(|_| in_bounds) {
+            let sums = Window::integral(&self.mask, w, |i| {
+                if self.mask[i] == 0 {
+                    raw[i] as u32
+                } else {
+                    0
+                }
+            });
+            let base = y as usize * stride + x as usize;
+            for (&i, window) in self.pixels.iter().zip(windows) {
+                if let Some(value) = window.mean(&sums) {
+                    plane[base + i / w * stride + i % w] = value;
+                }
+            }
+            return true;
+        }
         let clipped;
-        let mask = if inside(0, 0) && inside(w - 1, h - 1) {
+        let mask = if in_bounds {
             &self.mask
         } else {
             clipped = self
@@ -489,11 +583,11 @@ impl Plane {
             &clipped
         };
         let stats = Stats::new(&raw, w, mask);
-        let mut inverse = raw.clone();
+        let mut inverse = raw;
         if text_mode {
             for &i in &self.pixels {
                 let a = self.opacity[i].min(0.78);
-                inverse[i] = ((raw[i] as f32 - a * white) / (1. - a))
+                inverse[i] = ((inverse[i] as f32 - a * white) / (1. - a))
                     .round()
                     .clamp(0., 255.) as u8;
             }
@@ -577,6 +671,56 @@ mod tests {
             })
         );
         assert!(Area::from_points([0, 0], [2, 2], 100, 60).is_none());
+    }
+    #[test]
+    fn cached_fill_matches_reference_on_masks_and_moving_edges() {
+        use crate::motion::Keyframe;
+        let (w, h) = (320, 180);
+        for seed in 0..12 {
+            let mut r = Region::rect(
+                Area {
+                    x: 0,
+                    y: 0,
+                    w: 80 + seed * 2,
+                    h: 44,
+                },
+                3.,
+                Mode::Fill,
+            );
+            if seed % 2 == 0 {
+                r.mask = Some(
+                    (0..r.area.w * r.area.h)
+                        .map(|i| u8::from((i * 17 + seed) % 29 > 5))
+                        .collect::<Vec<_>>()
+                        .into(),
+                );
+            }
+            if seed % 3 != 0 {
+                r.keys = vec![
+                    Keyframe::at(0., r.area),
+                    Keyframe {
+                        time: 2.,
+                        x: w - r.area.w,
+                        y: h - r.area.h,
+                    },
+                ];
+            }
+            let fast = Repair::calibrate(r.clone(), w, h, &[]).unwrap();
+            let mut reference = Repair::calibrate(r, w, h, &[]).unwrap();
+            let (y, uv) = reference.planes.as_mut().unwrap();
+            y.fill = None;
+            uv.fill = None;
+            for frame in 0..=20 {
+                let t = frame as f64 / 10.;
+                let mut a: Vec<u8> = (0..w * h * 3 / 2)
+                    .map(|i| ((i * 13 + i / 39 + seed * 7 + frame * 19) % 256) as u8)
+                    .collect();
+                let mut b = a.clone();
+                fast.apply(&mut a, w, h, t);
+                reference.apply(&mut b, w, h, t);
+                assert!(a == b, "mask {seed}, frame {frame}");
+            }
+        }
     }
     #[test]
     fn repairs_only_during_range() {

@@ -38,6 +38,7 @@ async function saveProject(saveAs = false) {
     const saved = await call('saveProject', { en: en(), time, settings, saveAs })
     if (!saved) return false
     doc = saved
+    rememberProject()
     projectSettings = settingsKey(settings)
     refresh()
     toast(t('工程已保存', 'Project saved') + ' · ' + nameOf(doc.project))
@@ -72,6 +73,7 @@ async function pickProject() {
   if (file) await openVideo(file)
 }
 function initProjects() {
+  initLibrary()
   click('projectMenu', () => projectList($('projectList').hidden))
   click('saveProject', () => saveProject())
   click('saveAs', () => saveProject(true))
@@ -96,6 +98,13 @@ function initProjects() {
       }
       if (!e.ctrlKey || document.querySelector('dialog[open]') || batchPage) return
       const key = e.key.toLowerCase()
+      if (key === 'p' && e.shiftKey) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        projectList(false)
+        run(showLibrary)
+        return
+      }
       if (key === 's' || (key === 'o' && e.shiftKey)) {
         e.preventDefault()
         e.stopImmediatePropagation()

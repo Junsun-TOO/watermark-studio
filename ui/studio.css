@@ -1404,3 +1404,99 @@ body:not(.inBatch):has(#stage.loaded) > #toast {
   bottom: auto;
   pointer-events: none;
 }
+
+#library {
+  width: min(640px, 92vw);
+}
+#library h1 {
+  font-size: 19px;
+}
+#libraryCount,
+#recentNote,
+.libraryEmpty,
+.recentOpen span,
+.recentOpen small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.librarySearch {
+  background: var(--base);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  margin: 16px 0 8px;
+  padding: 0 12px;
+  color: var(--dim);
+}
+.librarySearch:focus-within {
+  border-color: var(--active);
+}
+#findProject {
+  flex: 1;
+  height: 39px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  outline: none;
+  user-select: text;
+}
+#recentList {
+  min-height: 155px;
+  max-height: min(45vh, 410px);
+  overflow: auto;
+}
+.libraryEmpty {
+  display: grid;
+  place-items: center;
+  height: 155px;
+}
+#recentList h2 {
+  font-size: 12px;
+  margin: 16px 0 6px;
+  color: var(--dim);
+}
+.recentRow {
+  border-radius: 9px;
+  padding-right: 7px;
+  gap: 4px;
+}
+.recentRow:hover,
+.recentRow:focus-within {
+  background: var(--sub);
+}
+.recentOpen {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  height: 64px;
+  padding: 0 10px;
+  gap: 12px;
+}
+.recentOpen div {
+  flex: 1;
+  min-width: 0;
+}
+.recentOpen strong,
+.recentOpen span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.65;
+}
+.recentOpen small {
+  white-space: pre;
+  text-align: right;
+  line-height: 1.7;
+}
+.recentRow .pinned,
+.recentOpen .ico {
+  color: var(--ink);
+}
+.libraryFooter {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin-top: 12px;
+}
+#recentNote {
+  margin: 10px 0 0;
+}

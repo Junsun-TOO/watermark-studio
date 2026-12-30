@@ -1,20 +1,28 @@
-# 净影 0.5.0 · 视频去水印与局部遮盖（开发版）
+# 净影 1.0.0 · 视频去水印与局部遮盖
 
 **简体中文** · [English](./README.en.md)
 
 净影是一款 Windows x64 视频去水印工具。用矩形或画笔标出水印，固定位置可直接修复，移动位置可自动跟踪或手动设置关键帧。支持分屏预览、工程保存和批量导出，视频在本机处理。
 
-当前分支为本地开发版。下方下载的是已发布的 v0.4.0，尚不包含深色文字、马赛克和纯黑遮盖。体验新功能请按文末说明构建。
+**[下载 Windows x64 安装包](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64-Setup.exe)** · [完整便携包](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64.zip) · [精简便携包](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64-Lite.zip) · [SHA-256 校验文件](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/SHA256SUMS.txt) · [发行说明](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v1.0.0)
 
-**[下载 v0.4.0 完整便携包（Windows x64）](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64.zip)** · [精简包](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64-Lite.zip) · [SHA-256 校验文件](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/SHA256SUMS.txt) · [发行说明](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.4.0)
-
-首次使用建议下载**完整便携包**，解压整个文件夹后双击 `净影.exe`。完整包已含 FFmpeg 和 FFprobe。使用**精简包**时，请将 `ffmpeg.exe` 与 `ffprobe.exe` 放在程序旁或加入 `PATH`。两个版本都需要 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。GitHub 的 Source code 压缩包供开发者使用。
+- **安装包**含 FFmpeg 和 FFprobe，按当前用户安装，可选桌面快捷方式。通过 Windows「已安装的应用」卸载。请将个人工程保存在安装目录以外。安装包未做代码签名。
+- **完整便携包**带相同的媒体工具，解压整个文件夹后双击 `净影.exe`。使用**精简便携包**时，请自备 `ffmpeg.exe` 和 `ffprobe.exe`，放在程序旁或加入 `PATH`。
+- 三种版本均需 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。GitHub 的 Source code 压缩包供开发者使用。
 
 ![净影编辑器中的自动跟踪轨迹和位置关键帧](./docs/images/editor.png)
 
-在首页点击「打开示例工程」，即可体验 6 秒移动水印样片。点击时间轴上的菱形标记，在 3 个关键帧之间跳转，再点「分屏」对比原画和修复结果。两个版本均附带示例，请保留程序旁的 `examples` 文件夹。编辑后可另存为自己的工程。
+在首页点击「打开示例工程」，即可体验 6 秒移动水印样片。点击时间轴上的菱形标记，在 3 个关键帧之间跳转，再点「分屏」对比原画和修复结果。三种版本均附带示例，请保留程序旁的 `examples` 文件夹。编辑后可另存为自己的工程。
 
-## v0.5.0 新功能
+## 最近工程
+
+点击「工程 → 最近工程」或按 **Ctrl + Shift + P**。按文件名或路径搜索，按回车打开首个结果。点图钉可将常用工程置顶，点 × 只移除记录。「清除未置顶记录」保留置顶项。
+
+最近列表仅在本机保存最多 30 条记录，包含路径、上次打开或保存的日期及选区数量。示例工程不会进入列表。工程移动后，可从新位置重新打开，再移除旧记录。
+
+![按名称或文件夹搜索最近工程，置顶常用工程](./docs/images/projects.png)
+
+## 选择修复与遮盖方式
 
 - **深色文字**适合浅色背景上的黑色或半透明深色水印。沿文字外缘多留几像素，选择「深色文字」后点「分屏」。如果笔画和背景对比度太低，可以换用「区域填补」。
 - **马赛克**可按选区调整像素块大小，范围为 4 至 96 像素，默认 16。切换处理方式或松开滑块时，分屏、滑动和修复视图会刷新当前帧。像素块随选区移动，批处理沿用相同的像素值。
@@ -83,6 +91,7 @@
 | 操作 | 按键 |
 | --- | --- |
 | 打开视频、打开工程 | Ctrl + O、Ctrl + Shift + O |
+| 最近工程 | Ctrl + Shift + P |
 | 保存工程、工程另存为 | Ctrl + S、Ctrl + Shift + S |
 | 添加或移除当前位置关键帧 | K |
 | 上一个、下一个关键帧 | Alt + ←、Alt + → |
@@ -105,6 +114,12 @@
 - 预览静音，最高 18 帧/秒。默认导出 H.264，使用 8 位 YUV 4:2:0 和恒定帧率。原画面中的硬字幕保留，独立字幕轨、章节和附件不会复制。奇数宽高会向上调整为偶数，旋转视频按显示方向输出。可变帧率素材会重采样。建议用普通 SDR 视频，未针对 HDR 调色。
 - 标准、高清、精细分别使用画质值 23、18、15，不同编码器下的画质可能不同。画质越高，通常文件越大。
 
+## 性能与稳定性
+
+区域填补会复用选区内每个像素的采样范围和有效邻居数。选区移到画面边缘导致采样范围被裁剪时，改用逐帧计算。矩形纯黑遮盖直接按行写入。导出速度还受解码、编码和磁盘影响。
+
+可运行 `cargo test --release --test performance -- --ignored --nocapture` 测量 1080p 画面内 480 × 160 选区的处理时间。对照测试逐像素检查了 252 帧，覆盖固定和移动矩形、画笔孔洞和边缘裁剪。
+
 ## 开发与验证
 
 Rust 负责选区、修复与任务调度。Tauri 2 在构建时嵌入 `ui/` 中的网页资源，无需单独启动前端服务器。
@@ -117,6 +132,8 @@ cargo test --release --lib
 cargo test --release --locked --test v03 --test v04 --test v05 -- --include-ignored
 cargo run --release -- "D:\视频\示例.mp4"
 ```
+
+使用 Inno Setup 6.3 或更新版本运行 `build.ps1 -Installer` 可生成安装包。需提供媒体工具及许可文件，并将当前版本的依赖许可清单放到 `.tools/THIRD-PARTY-NOTICES-1.0.0-Tauri.txt`。
 
 本机项目目录含隔离工具链时，也可以直接运行 `build.ps1`。运行 `build.ps1 -WithMediaTools` 可生成含本机 FFmpeg 和 FFprobe 的本地程序目录，`build.ps1 -Portable` 还会生成自用 ZIP。
 
@@ -146,6 +163,6 @@ Remove-Item Env:WATERMARK_UI_CHECK
 
 ## 第三方组件
 
-完整包包含 [yt-dlp/FFmpeg-Builds 的 Windows x64 GPL 静态构建](https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54) 中未经修改的 ffmpeg.exe 与 ffprobe.exe。对应 [FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571) 和 [构建脚本](https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54) 可单独查看。完整包中附有 FFmpeg 许可和构建信息，两个版本均附 Rust 依赖声明。
+安装包和完整便携包包含 [yt-dlp/FFmpeg-Builds 的 Windows x64 GPL 静态构建](https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54) 中未经修改的 ffmpeg.exe 与 ffprobe.exe。对应 [FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571) 和 [构建脚本](https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54) 可单独查看。这两个包附有 FFmpeg 许可和构建信息，三种版本均附 Rust 依赖声明。
 
 请只处理你有权编辑的视频。

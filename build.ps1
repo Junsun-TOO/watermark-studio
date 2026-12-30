@@ -1,4 +1,4 @@
-﻿param([switch]$Portable, [switch]$WithMediaTools)
+﻿param([switch]$Portable, [switch]$WithMediaTools, [switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if (Test-Path -LiteralPath '.tools\cargo\bin\cargo.exe') {
@@ -24,14 +24,14 @@ New-Item -ItemType Directory -Path $examples -Force | Out-Null
 Copy-Item -LiteralPath 'examples\motion-demo.mp4','examples\motion-demo.wmstudio' -Destination $examples -Force
 $images = Join-Path $folder 'docs\images'
 New-Item -ItemType Directory -Path $images -Force | Out-Null
-Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png','docs\images\editor.en.png','docs\images\appearance.en.png','docs\images\mosaic.png','docs\images\mosaic.en.png' -Destination $images -Force
+Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png','docs\images\editor.en.png','docs\images\appearance.en.png','docs\images\mosaic.png','docs\images\mosaic.en.png','docs\images\projects.png','docs\images\projects.en.png' -Destination $images -Force
 Copy-Item -LiteralPath 'README.md' -Destination "$folder\使用说明.txt" -Force
 Copy-Item -LiteralPath 'README.md','README.en.md','CHANGELOG.md' -Destination $folder -Force
 $notices = ".tools\THIRD-PARTY-NOTICES-$version-Tauri.txt"
 if (Test-Path -LiteralPath $notices) {
     Copy-Item -LiteralPath $notices -Destination "$folder\THIRD-PARTY-NOTICES.txt" -Force
 }
-if ($Portable -or $WithMediaTools) {
+if ($Portable -or $WithMediaTools -or $Installer) {
     $ff = (Get-Command ffmpeg.exe).Source
     $probe = (Get-Command ffprobe.exe).Source
     Copy-Item -LiteralPath $ff,$probe -Destination $folder -Force
@@ -43,7 +43,23 @@ if ($Portable -or $WithMediaTools) {
       'Upstream project https://ffmpeg.org/',
       'Windows build https://github.com/yt-dlp/FFmpeg-Builds',
       'Source https://github.com/FFmpeg/FFmpeg',
+      $(if ((& $ff -version | Select-Object -First 1) -match 'gbfce5ca571-20261129') {
+          'Source revision https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571'
+          'Build scripts https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54'
+          'Original binaries https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54'
+      }),
       (& $ff -version), (& $ff -hide_banner -L)) | Set-Content -LiteralPath "$folder\FFmpeg-NOTICE.txt" -Encoding utf8
+}
+if ($Installer) {
+    $compiler = @(
+        "$PSScriptRoot\.tools\inno6\ISCC.exe"
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+        (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe')
+        (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (!$compiler) { throw 'Install Inno Setup 6.3 or later to build the Windows installer.' }
+    & $compiler "/DAppVersion=$version" "/DPayload=$folder" "$PSScriptRoot\installer\windows.iss"
+    if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
 }
 if ($Portable) {
     Compress-Archive -LiteralPath $folder -DestinationPath "$PSScriptRoot\dist\净影-$version-Tauri-Windows-x64.zip" -CompressionLevel Fastest -Force

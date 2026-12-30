@@ -450,6 +450,7 @@ async function openVideo(path, template = false) {
     showPage(false)
     refresh()
     await seek()
+    rememberProject()
     if (data.relinked)
       toast(
         t(

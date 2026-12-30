@@ -1,29 +1,36 @@
-# Watermark Studio 0.5.0 (development build)
+# Watermark Studio 1.0.0
 
 [简体中文](./README.md) · **English**
 
 Watermark Studio is a Windows x64 video editor for stationary and moving watermarks. Draw a rectangle or paint a mask, track its position, compare the result with the original, and export one video or a batch. All processing runs locally.
 
-This branch contains the local v0.5.0 development build. The published v0.4.0 downloads below do not include Dark text, Mosaic or Blackout. To try them, follow the build instructions below.
+**[Download the Windows x64 installer](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64-Setup.exe)** · [Portable ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64.zip) · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/Watermark-Studio-v1.0.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v1.0.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v1.0.0)
 
-**[Download v0.4.0 for Windows x64 (Portable)](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64.zip)** · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.4.0)
-
-Download the **Portable** ZIP for a first installation. Extract the entire folder and run `净影.exe`. If the app opens in Chinese, click **EN** in the upper-right corner, next to the palette icon. The app switches to English immediately and remembers your choice.
+Run the installer or extract the entire ZIP and open `净影.exe`. Click **EN** in the upper-right corner to switch to English. The app remembers your choice.
 
 ![English editor showing a tracked watermark, its motion path, and position keyframes](./docs/images/editor.en.png)
 
-Click **Try a project** on the start screen to open the six-second demo. Click a diamond on the timeline to jump between its three keyframes, then choose **Split** to compare the original and repaired views. Both downloads include the demo. Save your edits as a separate project.
+Click **Try a project** on the start screen to open the six-second demo. Click a diamond on the timeline to jump between its three keyframes, then choose **Split** to compare the original and repaired views. All packages include the demo. Save your edits as a separate project.
 
 ## Which download should I choose?
 
 | Windows x64 package | What you need |
 | --- | --- |
+| **Installer** | Includes FFmpeg and FFprobe. Installs for the current user with an optional desktop shortcut. The installer is unsigned. Uninstall through Windows Settings → Apps. Save personal projects outside the installation folder. |
 | **Portable** | Includes FFmpeg and FFprobe. Keep both executables beside the app. |
 | **Lite** | Supply `ffmpeg.exe` and `ffprobe.exe` in the app folder or on your `PATH`. |
 
-Both packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Keep the `examples` folder beside the app to use the demo. The GitHub source archives are for developers.
+All packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Keep the `examples` folder beside the app to use the demo. The GitHub source archives are for developers.
 
-## What's new in v0.5.0
+## Recent projects
+
+Open **Project → Recent projects** or press **Ctrl + Shift + P**. Search by file name or folder, then press Enter to open the first match. Pin frequently used projects, remove individual entries with × or choose **Clear unpinned**. Removing an entry leaves the project file and video on disk.
+
+The app stores up to 30 entries locally, including the path, last opened or saved date and selection count. The bundled demo is excluded. If you move a project, open it in its new location and remove the old entry.
+
+![Search and pin recent projects](./docs/images/projects.en.png)
+
+## Choosing a repair or cover method
 
 - **Dark text** targets black or translucent dark lettering on light backgrounds. Leave a few pixels around the strokes and choose **Split** to check the result. Try **Region fill** if the letters blend into the scene.
 - **Mosaic** uses blocks of 4 to 96 pixels, with a default of 16. Switch methods or release the slider to refresh the current frame in Result, Split or Wipe. The grid moves with the selection. Batch jobs keep the same block size in pixels.
@@ -93,6 +100,7 @@ The project references the original video. Queue jobs and undo history stay outs
 | Action | Keys |
 | --- | --- |
 | Open video, open project | Ctrl + O, Ctrl + Shift + O |
+| Recent projects | Ctrl + Shift + P |
 | Save project, save project as | Ctrl + S, Ctrl + Shift + S |
 | Add or remove a position keyframe | K |
 | Previous or next keyframe | Alt + Left, Alt + Right |
@@ -115,7 +123,15 @@ The editor remembers the last 60 selection edits for the current video. Each dra
 - **Preview and export.** Silent previews run at up to 18 fps. The default is constant-frame-rate H.264 in 8-bit YUV 4:2:0. Burned-in subtitles remain in the picture. Separate subtitle tracks, chapters, and attachments are omitted. Odd dimensions round up to even values. Rotated video is exported in its displayed orientation, and variable-frame-rate video is resampled. Use SDR footage for best results. The app is not tuned for HDR color grading.
 - **Quality.** **Standard**, **High**, and **Fine** use quality values of 23, 18, and 15 respectively. Results vary by encoder. Higher quality usually produces larger files.
 
+## Performance and stability
+
+Region fill caches the sampling bounds and neighbor counts for each masked pixel. When the sampling area extends beyond a frame edge, the app recalculates it for that frame. Rectangular blackout writes complete rows. Decoding, encoding and disk speed also affect export time.
+
+Run `cargo test --release --test performance -- --ignored --nocapture` to time a 480 × 160 selection on a 1080p frame. A separate regression test compares all pixels against the original implementation across 252 frames, including moving masks, holes and clipped edges.
+
 ## Build and test
+
+Use Inno Setup 6.3 or newer and `build.ps1 -Installer` for the per-user installer. Supply the media tools with their license and place the dependency notices at `.tools/THIRD-PARTY-NOTICES-1.0.0-Tauri.txt`.
 
 Rust handles selections, repair, and queue scheduling. Tauri 2 embeds the files in `ui/` at build time. No separate frontend server is required.
 
@@ -173,6 +189,6 @@ cargo test --release --test video brush_hole_and_time_range_survive_encoding -- 
 
 ## Third-party components
 
-The full package includes unmodified `ffmpeg.exe` and `ffprobe.exe` binaries from the [yt-dlp/FFmpeg-Builds Windows x64 static GPL build](https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54). The corresponding [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571) and [build scripts](https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54) are available separately. The full package includes the FFmpeg license and build information. Both packages include Rust dependency notices.
+The installer and full portable ZIP include unmodified `ffmpeg.exe` and `ffprobe.exe` binaries from the [yt-dlp/FFmpeg-Builds Windows x64 static GPL build](https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54). The corresponding [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571) and [build scripts](https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54) are available separately. These two packages include the FFmpeg license and build information. All three include Rust dependency notices.
 
 Only edit videos you have permission to modify.

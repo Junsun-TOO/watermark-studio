@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="studio.css" />
     <script src="icons.js" defer></script>
     <script src="motion.js" defer></script>
+    <script src="library.js" defer></script>
     <script src="projects.js" defer></script>
     <script src="app.js" defer></script>
   </head>
@@ -52,6 +53,9 @@
           <span data-i="工程|Project"></span><i data-icon="down"></i>
         </button>
         <div id="projectList" hidden>
+          <button id="recentProjects" data-icon="history">
+            <span data-i="最近工程|Recent projects"></span><kbd>Ctrl Shift P</kbd>
+          </button>
           <button id="openProject" data-icon="folder">
             <span data-i="打开工程…|Open project…"></span><kbd>Ctrl Shift O</kbd>
           </button>
@@ -448,6 +452,22 @@
         data-i="将生成可编辑的位置关键帧，取消会保留原轨迹。|This adds editable position keyframes. Cancel to keep the original path."
       ></p>
       <button id="cancelTrack" data-i="取消跟踪|Cancel tracking"></button>
+    </dialog>
+    <dialog id="library" aria-labelledby="libraryTitle">
+      <div class="row">
+        <h1 id="libraryTitle" data-i="最近工程|Recent projects"></h1>
+        <small id="libraryCount"></small>
+        <div class="push"></div>
+        <button class="square bare" id="closeLibrary" data-icon="x" data-tip="关闭|Close"></button>
+      </div>
+      <label class="row librarySearch"><i data-icon="search"></i><input type="search" id="findProject" /></label>
+      <div id="recentList"></div>
+      <div class="row libraryFooter">
+        <button class="text" id="clearRecent" data-i="清除未置顶记录|Clear unpinned"></button>
+        <div class="push"></div>
+        <button class="primary" id="browseProject" data-icon="folder" data-i="打开工程…|Open project…"></button>
+      </div>
+      <div class="helper" id="recentNote" data-i="移除记录不会删除工程文件或视频。|Removing entries keeps your projects and videos on disk."></div>
     </dialog>
     <dialog id="unsaved">
       <h2 data-i="保存当前工程？|Save changes to this project?"></h2>

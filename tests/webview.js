@@ -11,6 +11,8 @@
     if (!ok) throw Error(name)
     report.passed.push(name)
   }
+  const previousHistory = localStorage.getItem(historyKey)
+  localStorage.removeItem(historyKey)
   const saved = localStorage.getItem('studio-v1')
   window.addEventListener('error', (e) => report.errors.push(e.message))
   try {
@@ -43,6 +45,38 @@
         $('prefs').close()
         await sleep(200)
       }
+      localStorage.setItem(historyKey, 'broken')
+      check(!readRecent().length, 'invalid recent history safely ignored')
+      const exampleRows = [
+        ['Travel', 'Mountain lake', 3, true],
+        ['Studio', 'Interview · 02', 5, false],
+        ['Travel', 'Sunset', 2, false],
+        ['Studio', 'City walk', 1, false],
+      ].map(([folder, title, count, pinned], i) => ({
+        path: 'D:\\Video\\' + folder + '\\' + title + '.wmstudio',
+        time: Date.now() - 86400000 * i, count, pinned,
+      }))
+      storeRecent(exampleRows)
+      for (const locale of ['zh', 'en']) {
+        prefs = { ...defaults, language: locale }
+        language()
+        await showLibrary()
+        check($('library').open && all('.recentOpen').length === 4, locale + ' library')
+        await capture('projects' + locale)
+        $('library').close()
+      }
+      await showLibrary()
+      $('findProject').value = 'TRAVEL'
+      $('findProject').dispatchEvent(new Event('input'))
+      check(all('.recentOpen').length === 2, 'search by folder')
+      $('clearRecent').click()
+      await sleep(50)
+      check(readRecent().length === 1 && readRecent()[0].pinned, 'keep pinned projects')
+      document.querySelector('.recentRow .pinned').click()
+      check(!readRecent()[0].pinned, 'unpin')
+      document.querySelector('.recentRow button:last-child').click()
+      check(!readRecent().length, 'remove history entry')
+      $('library').close()
       check(!$('demo').hidden, 'bundled example available')
       $('demo').click()
       for (let i = 0; (!v || opening) && i < 150; i++) await sleep(40)
@@ -52,6 +86,7 @@
       )
       await switchView('side')
       check(!!after && !doc.modified, 'example preview')
+      check(!readRecent().length, 'demo does not enter project history')
       await capture('demoSplit')
       return
     }
@@ -201,6 +236,13 @@
       check(dirtyProject() && (await saveProject()), 'save project')
       const savedPath = doc.project
       check(savedPath?.endsWith('.wmstudio') && !dirtyProject(), 'project saved clean')
+      check(readRecent()[0]?.path === savedPath, 'saved project enters history')
+      $('recentProjects').click()
+      await sleep(80)
+      check($('library').open, 'open project manager')
+      document.querySelector('.recentRow button[aria-pressed]').click()
+      check(readRecent()[0].pinned, 'pin project')
+      $('library').close()
       await edit('remove')
       const rejected = openVideo(window.testFile)
       for (let i = 0; !$('unsaved').open && i < 80; i++) await sleep(10)
@@ -211,11 +253,13 @@
       await edit('undo')
       check(!dirtyProject(), 'undo back to saved state')
       settings.quality = 23
-      const reopening = openVideo(savedPath)
+      await showLibrary()
+      document.querySelector('.recentOpen').click()
       for (let i = 0; !$('unsaved').open && i < 80; i++) await sleep(10)
       check($('unsaved').open, 'warn on modified export settings')
       $('discard').click()
-      await reopening
+      for (let i = 0; opening && i < 200; i++) await sleep(30)
+      check(!opening && readRecent().length === 1 && readRecent()[0].pinned, 'reopen and deduplicate')
       check(
         doc.project === savedPath &&
           current().keys.length === auto.length &&
@@ -388,6 +432,8 @@
       await capture('failure')
     } catch {}
   } finally {
+    if (previousHistory === null) localStorage.removeItem(historyKey)
+    else localStorage.setItem(historyKey, previousHistory)
     if (saved === null) localStorage.removeItem('studio-v1')
     else localStorage.setItem('studio-v1', saved)
     await rpc('check', report)
