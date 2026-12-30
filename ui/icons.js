@@ -1,4 +1,6 @@
 const paths = {
+  mosaic: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  blackout: 'M3 5h18v14H3zM6 9h12M6 12h12M6 15h12',
   project: 'M3 5h7l2 3h9v12H3zM8 13h8M8 16h5',
   down: 'm6 9 6 6 6-6',
   save: 'M4 3h13l4 4v14H3V3h1Zm3 0v6h9V3M7 21v-8h10v8',

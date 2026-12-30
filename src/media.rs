@@ -1,5 +1,5 @@
 use crate::encoding::{devices, Control, Engine, Outcome, Settings};
-use crate::repair::{Mode, Region, Repair};
+use crate::repair::{Region, Repair};
 use std::os::windows::process::CommandExt;
 use std::{
     io::{Read, Write},
@@ -312,7 +312,7 @@ fn calibrate(v: &Video, r: &Region, ctl: &Control) -> Res<Repair> {
     let anchor = r.reference(v.w, v.h);
     let c = anchor.padded(v.w, v.h);
     let mut samples = vec![];
-    if r.mode == Mode::Light && !r.keys.is_empty() {
+    if r.mode.is_text() && !r.keys.is_empty() {
         let end = r.end.min(r.start + 30.);
         let count = (96_000_000 / (c.w * c.h)).clamp(3, 90);
         let step = (((end - r.start) * v.fps / count as f64).ceil() as usize).max(1);
@@ -326,7 +326,7 @@ fn calibrate(v: &Video, r: &Region, ctl: &Control) -> Res<Repair> {
             samples.push(crate::repair::sample(frame, v.w, c, delta));
             Ok(samples.len() < count)
         })?;
-    } else if r.mode == Mode::Light {
+    } else if r.mode.is_text() {
         let sec = (r.end - r.start).min(30.);
         let num = (96000000 / (c.w * c.h)).clamp(3, 90);
         let rate = (num as f64 / sec).min(v.fps);
@@ -400,8 +400,13 @@ pub fn prepare_control(v: &Video, regions: &[Region], ctl: &Control) -> Res<Vec<
         .collect()
 }
 pub fn apply(v: &Video, t: f64, frame: &mut [u8], plans: &[Repair]) {
-    for p in plans {
-        p.apply(frame, v.w, v.h, t);
+    // Opaque redactions must survive overlapping repairs, regardless of draw order.
+    for blackout in [false, true] {
+        for p in plans {
+            if (p.region.mode == crate::repair::Mode::Black) == blackout {
+                p.apply(frame, v.w, v.h, t);
+            }
+        }
     }
 }
 fn stderr(c: &mut Child) -> thread::JoinHandle<String> {

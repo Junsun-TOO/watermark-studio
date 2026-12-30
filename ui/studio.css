@@ -511,7 +511,16 @@ h3 {
 .layer > span {
   margin-left: 5px;
 }
+.layerMethod {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
 .layer .square {
+  flex-shrink: 0;
   width: 26px;
   height: 26px;
 }
@@ -521,49 +530,45 @@ h3 {
 }
 .modes {
   display: grid;
-  gap: 9px;
-  margin-top: 13px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
 }
 .modes button {
-  min-height: 65px;
-  height: auto;
-  border-radius: 10px;
-  justify-content: start;
-  text-align: left;
-  padding: 10px 12px;
-  gap: 11px;
-  white-space: normal;
+  border-radius: 8px;
+  height: 36px;
+  padding: 0 6px;
+  gap: 7px;
+  font-size: 13px;
   background: var(--panel);
   border-color: var(--border);
 }
-.modes button div {
-  flex: 1;
-}
-.modes b {
-  font-weight: 550;
-  font-size: 14px;
-}
-.modes span {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 3px;
-}
-.modes button.on > i {
+.modes button.on {
   color: var(--ink);
 }
+.modes button:last-child {
+  grid-column: 1 / -1;
+}
 .modes .ico {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
-.radio {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
+#methodHint {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
 }
-.on .radio {
-  border: 4px solid var(--ink);
+#mosaicSize {
+  margin-top: 10px;
+}
+#block {
+  flex: 1;
+  min-width: 0;
+}
+#blockValue {
+  min-width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .grid {
   display: grid;
@@ -969,13 +974,6 @@ progress::-webkit-progress-value {
   .divider {
     margin: 13px 0;
   }
-  .modes button {
-    min-height: 54px;
-    padding: 7px 10px;
-  }
-  .modes span {
-    margin: 0;
-  }
   #transport {
     padding-top: 7px;
   }
@@ -1060,13 +1058,6 @@ progress::-webkit-progress-value {
   margin-top: 9px;
   gap: 7px;
 }
-.asideScroll:has(.layer) .modes button {
-  min-height: 55px;
-  padding: 7px 10px;
-}
-.asideScroll:has(.layer) .modes span {
-  margin-top: 1px;
-}
 .asideScroll:has(.layer) .grid {
   margin-top: 8px;
   gap: 7px;
@@ -1086,6 +1077,12 @@ progress::-webkit-progress-value {
 #interval .text {
   font-size: 11px;
 }
+#inspect:has(#mosaicSize:not([hidden])) .divider {
+  margin: 8px 0;
+}
+#inspect:has(#mosaicSize:not([hidden])) .modes button {
+  height: 32px;
+}
 #properties {
   padding-bottom: 2px;
 }
@@ -1101,13 +1098,6 @@ progress::-webkit-progress-value {
   }
   .asideScroll:has(.layer) .divider {
     margin: 9px 0;
-  }
-  .asideScroll:has(.layer) .modes button {
-    min-height: 40px;
-    padding: 6px 9px;
-  }
-  .asideScroll:has(.layer) .modes button span {
-    display: none;
   }
   .asideScroll:has(.layer) #layers {
     margin-top: 6px;

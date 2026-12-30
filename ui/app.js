@@ -93,6 +93,8 @@ const messages = {
   时间范围无效: 'The start must precede the end and both must be within the clip.',
   '未识别到固定浅色文字，请缩小选框或切换到区域填补':
     'No fixed light text found. Try a tighter rectangle or Region fill.',
+  '未识别到深色文字，请缩小选框或切换到区域填补':
+    'No dark text found. Try a tighter rectangle or Region fill.',
   无法获取采样帧: 'Could not sample frames.',
   '多帧采样失败，请检查视频或切换到区域填补':
     'Sampling failed. Check the video or switch to Region fill.',
@@ -206,6 +208,7 @@ function appearance() {
 function language() {
   document.documentElement.lang = en() ? 'en' : 'zh-CN'
   all('[data-i]').forEach((n) => (n.textContent = tr(n.dataset.i)))
+  all('[data-hint]').forEach((n) => (n.title = tr(n.dataset.hint)))
   all('[data-tip]').forEach((n) => {
     n.title = tr(n.dataset.tip)
     n.setAttribute('aria-label', n.title)
@@ -296,6 +299,8 @@ let playing = false,
   before = null,
   after = null,
   mode = 'Light',
+  brushMode = 'Fill',
+  blockSize = 16,
   pendingEdit = Promise.resolve()
 const canvas = $('screen'),
   ctx = canvas.getContext('2d'),
@@ -435,6 +440,8 @@ async function openVideo(path, template = false) {
     time = data.time || 0
     view = 'edit'
     mode = 'Light'
+    brushMode = 'Fill'
+    blockSize = 16
     zoom = 1
     pan = [0, 0]
     split = 0.5
@@ -460,11 +467,13 @@ function edit(kind, args = {}) {
   const change = async () => {
     if (trackingActive || !v) return
     await stop()
+    const previewMethod = kind === 'update' && (args.mode || args.block) && view !== 'edit'
     const updated = await call('edit', { kind, time: at, ...args })
     if (updated.revision !== doc.revision) after = null
     doc = updated
-    view = 'edit'
+    if (!previewMethod) view = 'edit'
     refresh()
+    if (previewMethod) await seek(at)
   }
   pendingEdit = pendingEdit.then(change, change)
   return pendingEdit
@@ -746,11 +755,13 @@ canvas.onpointerup = (e) => {
     if (d.points)
       await edit('stroke', {
         points: d.points,
+        mode: brushMode,
+        block: blockSize,
         erase: tool === 'erase',
         radius: +$('radius').value,
       })
     else if (d.kind === 'rect') {
-      if (d.area?.w >= 6 && d.area?.h >= 6) await edit('rect', { area: d.area, mode })
+      if (d.area?.w >= 6 && d.area?.h >= 6) await edit('rect', { area: d.area, mode, block: blockSize })
       else await edit('select', { index: null })
     } else if (d.area) await edit('transform', { index: d.index, area: d.area })
     else await edit('select', { index: d.index })
@@ -788,11 +799,12 @@ function refresh() {
   $('preview').disabled = !enabled()
   $('brushSize').hidden = tool === 'rect'
   $('layersCount').textContent = doc.layers.length
+  const methods = Object.fromEntries(all('[data-mode]').map((b) => [b.dataset.mode, b.textContent]))
   $('layers').innerHTML =
     doc.layers
       .map(
         (l, i) =>
-          `<div class="layer row ${i === doc.selected ? 'on' : ''}" data-index="${i}"><i>${icon(l.mask ? 'brush' : 'rect')}</i><span>${t('选区', 'Selection')} ${i + 1}</span><div class="push"></div>${['eye', 'copy', 'trash'].map((k, j) => `<button class="square bare" data-do="${k}" title="${[l.enabled ? t('停用', 'Disable') : t('启用', 'Enable'), t('复制', 'Duplicate'), t('删除', 'Delete')][j]}">${icon(!l.enabled && j === 0 ? 'hidden' : k)}</button>`).join('')}</div>`,
+          `<div class="layer row ${i === doc.selected ? 'on' : ''}" data-index="${i}"><i>${icon(l.mask ? 'brush' : 'rect')}</i><span>${t('选区', 'Selection')} ${i + 1}</span><small class="layerMethod" title="${methods[l.mode]}">${methods[l.mode]}</small><div class="push"></div>${['eye', 'copy', 'trash'].map((k, j) => `<button class="square bare" data-do="${k}" title="${[l.enabled ? t('停用', 'Disable') : t('启用', 'Enable'), t('复制', 'Duplicate'), t('删除', 'Delete')][j]}">${icon(!l.enabled && j === 0 ? 'hidden' : k)}</button>`).join('')}</div>`,
       )
       .join('') ||
     `<div class="emptyLayers">${icon('rect')}${v ? t('在画面上框选或涂抹水印', 'Draw or paint over a watermark') : t('打开视频后即可添加选区', 'Open a video to add selections')}</div>`
@@ -809,7 +821,12 @@ function refresh() {
   all('[data-tool]').forEach((b) => (b.disabled = b.dataset.tool === 'erase' && !r))
   choose('[data-tool]', 'tool', tool)
   choose('[data-view]', 'view', view)
-  choose('[data-mode]', 'mode', r?.mode || (tool === 'brush' ? 'Fill' : mode))
+  const method = r?.mode || (tool === 'brush' ? brushMode : mode)
+  choose('[data-mode]', 'mode', method)
+  $('methodHint').textContent = tr(document.querySelector('.modes .on').dataset.hint)
+  $('mosaicSize').hidden = method !== 'Mosaic'
+  $('block').value = r?.block ?? blockSize
+  $('blockValue').textContent = $('block').value + ' px'
   ;['prev', 'play', 'next', 'fit', 'seek'].forEach((id) => ($(id).disabled = !v))
   $('properties').hidden = !r
   if (r) {
@@ -856,13 +873,20 @@ $('interval').onclick = (e) => {
   if (e.target.dataset.now) run(() => edit('update', { [e.target.dataset.now]: time }))
 }
 $('radius').oninput = () =>
-  (document.querySelector('output').textContent = $('radius').value + ' px')
+  ($('brushSize').querySelector('output').textContent = $('radius').value + ' px')
 listen('[data-view]', (b) => switchView(b.dataset.view))
 listen('[data-mode]', (b) => {
-  mode = b.dataset.mode
-  if (current()) return edit('update', { mode })
+  const method = b.dataset.mode
+  if (tool === 'brush') brushMode = method
+  else mode = method
+  if (current()) return edit('update', { mode: method })
   refresh()
 })
+$('block').oninput = (e) => ($('blockValue').textContent = e.target.value + ' px')
+$('block').onchange = (e) => {
+  blockSize = +e.target.value
+  if (current()) run(() => edit('update', { block: blockSize })).finally(refresh)
+}
 listen('[data-tool]', (b) => setTool(b.dataset.tool))
 click('addLayer', () => edit('select', { index: null }))
 click('undo', () => edit('undo'))

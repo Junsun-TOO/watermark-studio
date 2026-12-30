@@ -1,8 +1,10 @@
-# Watermark Studio 0.4.0
+# Watermark Studio 0.5.0 (development build)
 
 [简体中文](./README.md) · **English**
 
 Watermark Studio is a Windows x64 video editor for stationary and moving watermarks. Draw a rectangle or paint a mask, track its position, compare the result with the original, and export one video or a batch. All processing runs locally.
+
+This branch contains the local v0.5.0 development build. The published v0.4.0 downloads below do not include Dark text, Mosaic or Blackout. To try them, follow the build instructions below.
 
 **[Download v0.4.0 for Windows x64 (Portable)](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64.zip)** · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.4.0)
 
@@ -21,7 +23,16 @@ Click **Try a project** on the start screen to open the six-second demo. Click a
 
 Both packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Keep the `examples` folder beside the app to use the demo. The GitHub source archives are for developers.
 
-## What's new in v0.4.0
+## What's new in v0.5.0
+
+- **Dark text** targets black or translucent dark lettering on light backgrounds. Leave a few pixels around the strokes and choose **Split** to check the result. Try **Region fill** if the letters blend into the scene.
+- **Mosaic** uses blocks of 4 to 96 pixels, with a default of 16. Switch methods or release the slider to refresh the current frame in Result, Split or Wipe. The grid moves with the selection. Batch jobs keep the same block size in pixels.
+- **Blackout** covers the selection with solid black after other repairs. Use it for sensitive details such as account numbers. Mosaic may leave recognizable details. Review every exported frame, especially around lost tracks, time boundaries and holes in the mask.
+- Choose separate defaults for rectangles and brushes. Each selection’s method and block size support undo, redo, project saving and batch export. Older projects still open. Use v0.5 or later to open projects with the new methods.
+
+![Split comparison of a moving watermark and a 32-pixel mosaic](./docs/images/mosaic.en.png)
+
+## Tracking and projects
 
 - **Motion tracking** creates editable position keyframes. If tracking loses the mark, the app keeps later manual keys or stops the repair after the last reliable frame.
 - **Project files** save your masks, paths, playhead position and export settings for a later session.
@@ -64,7 +75,7 @@ The project references the original video. Queue jobs and undo history stay outs
 
 1. Mark a watermark in **Editor** and click **Batch**. An empty queue automatically includes the current video. Use **Add videos** or **Add folder** for more files. Folder import reads the top level only and skips duplicate paths.
 2. If you imported files first, click **Edit selection** on a waiting job, draw a selection, and click **Apply to batch**. **Use current** replaces the shared template with the current editor selections.
-3. Choose **Proportional** under **Timing** to scale intervals with clip duration, or **Seconds** to preserve timestamps. Rectangles, brush masks and keyframe positions scale to each video's dimensions. Each job reuses the recorded motion path, so choose clips with similar movement. The app analyzes light text separately for each clip. An interval ending at the source video's end extends to the end of each target clip.
+3. Choose **Proportional** under **Timing** to scale intervals with clip duration, or **Seconds** to preserve timestamps. Rectangles, brush masks and keyframe positions scale to each video's dimensions. Each job reuses the recorded motion path, so choose clips with similar movement. The app analyzes light and dark text separately for each clip. An interval ending at the source video's end extends to the end of each target clip.
 4. Keep the source folders or click **Choose folder**. In **Filename**, use `{name}` for the original stem and `{n}` for a three-digit index. For example, `{n}_{name}_clean` produces `001_demo_clean.mp4` for the first MP4 export of `demo.mov`. The app numbers conflicting names automatically.
 5. Set **Parallel jobs** to 1, 2, or 3 and click **Start batch**. You can pause, resume, or cancel individual jobs or the whole queue. If a job fails, hover over the error for details, correct the issue, and click **Requeue** or **Retry failed**.
 
@@ -99,7 +110,7 @@ The editor remembers the last 60 selection edits for the current video. Each dra
 ## What to expect
 
 - **Tracking limits.** The tracker follows translation with a fixed mask size. Rotation, scale and perspective changes need separate selections. Poor contrast, occlusion, abrupt jumps or similar background patterns may lead to missed or incorrect matches. Review the result and add manual corrections.
-- **Light text.** Starting at each selection’s start time, the app samples up to 90 frames over at most 30 seconds to estimate the shape and opacity of light strokes. A changing background helps separate the watermark from the scene. For a static background or a faint or intermittent logo, adjust the time range or try Region fill.
+- **Light text and Dark text.** Starting at each selection’s start time, the app samples up to 90 frames over at most 30 seconds to estimate the shape and opacity of the lettering. A changing background helps separate the watermark from the scene. For a static background or a faint or intermittent logo, adjust the time range or try Region fill.
 - **Region fill.** Only masked pixels are filled. Unpainted areas and holes made with the eraser remain intact. Keep subtitles you want to preserve outside the mask. Fully hidden textures cannot be recovered exactly. Fine lines, fast motion, and high-contrast edges can show blur, ghosting, or breaks.
 - **Preview and export.** Silent previews run at up to 18 fps. The default is constant-frame-rate H.264 in 8-bit YUV 4:2:0. Burned-in subtitles remain in the picture. Separate subtitle tracks, chapters, and attachments are omitted. Odd dimensions round up to even values. Rotated video is exported in its displayed orientation, and variable-frame-rate video is resampled. Use SDR footage for best results. The app is not tuned for HDR color grading.
 - **Quality.** **Standard**, **High**, and **Fine** use quality values of 23, 18, and 15 respectively. Results vary by encoder. Higher quality usually produces larger files.
@@ -113,7 +124,7 @@ You need Windows, the Rust MSVC toolchain, Visual Studio C++ Build Tools, FFmpeg
 ```powershell
 cargo build --release --locked
 cargo test --release --lib
-cargo test --release --locked --test v03 --test v04 -- --include-ignored
+cargo test --release --locked --test v03 --test v04 --test v05 -- --include-ignored
 cargo run --release -- "D:\Videos\sample.mp4"
 ```
 

@@ -21,6 +21,7 @@ fn round_trip() {
     let stop = Arc::new(AtomicBool::new(false));
     let r = Region {
         mask: None,
+        block: default_block(),
         enabled: true,
         area: Area {
             x: area[0],

@@ -46,6 +46,7 @@ impl Region {
         Self {
             area,
             mode,
+            block: crate::repair::default_block(),
             mask: None,
             enabled: true,
             start: 0.,

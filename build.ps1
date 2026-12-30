@@ -13,7 +13,7 @@ if (-not (Select-String -LiteralPath 'Cargo.toml' -Pattern ('^version = "' + [re
 }
 cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
-cargo test --release --locked --lib --test v03 --test v04
+cargo test --release --locked --lib --test v03 --test v04 --test v05
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 $folder = Join-Path $PSScriptRoot "dist\净影-$version-Tauri"
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Path $examples -Force | Out-Null
 Copy-Item -LiteralPath 'examples\motion-demo.mp4','examples\motion-demo.wmstudio' -Destination $examples -Force
 $images = Join-Path $folder 'docs\images'
 New-Item -ItemType Directory -Path $images -Force | Out-Null
-Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png','docs\images\editor.en.png','docs\images\appearance.en.png' -Destination $images -Force
+Copy-Item -LiteralPath 'docs\images\editor.png','docs\images\appearance.png','docs\images\editor.en.png','docs\images\appearance.en.png','docs\images\mosaic.png','docs\images\mosaic.en.png' -Destination $images -Force
 Copy-Item -LiteralPath 'README.md' -Destination "$folder\使用说明.txt" -Force
 Copy-Item -LiteralPath 'README.md','README.en.md','CHANGELOG.md' -Destination $folder -Force
 $notices = ".tools\THIRD-PARTY-NOTICES-$version-Tauri.txt"

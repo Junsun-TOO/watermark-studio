@@ -359,23 +359,18 @@
           <div class="divider"></div>
           <div class="row"><h2 data-i="修复方式|Repair method"></h2></div>
           <div class="modes">
-            <button data-mode="Light">
-              <i data-icon="sun"></i>
-              <div>
-                <b data-i="浅色文字|Light text"></b
-                ><span data-i="适合白色或半透明的文字水印|For white or translucent text"></span>
-              </div>
-              <i class="radio"></i>
-            </button>
-            <button data-mode="Fill">
-              <i data-icon="magic"></i>
-              <div>
-                <b data-i="区域填补|Region fill"></b
-                ><span data-i="适合实心标志、不规则图案|For solid or irregular logos"></span>
-              </div>
-              <i class="radio"></i>
-            </button>
+            <button data-mode="Light" data-icon="sun" data-i="浅色文字|Light text" data-hint="适合浅色或半透明的白色文字|For light or translucent white text"></button>
+            <button data-mode="Dark" data-icon="moon" data-i="深色文字|Dark text" data-hint="适合明亮背景上的深色文字|For dark text on bright backgrounds"></button>
+            <button data-mode="Fill" data-icon="magic" data-i="区域填补|Region fill" data-hint="用周围的像素填补实心标志或图案|Fill solid logos using nearby pixels"></button>
+            <button data-mode="Mosaic" data-icon="mosaic" data-i="马赛克|Mosaic" data-hint="像素块越大，保留的细节越少。敏感信息建议用纯黑遮盖。|Larger blocks hide more detail. Use blackout for sensitive content."></button>
+            <button data-mode="Black" data-icon="blackout" data-i="纯黑遮盖|Blackout" data-hint="用纯黑覆盖选区。请逐帧确认遮盖范围。|Cover with solid black. Check coverage frame by frame."></button>
           </div>
+          <label id="mosaicSize" class="row" hidden>
+            <span data-i="像素块|Block size"></span>
+            <input id="block" type="range" min="4" max="96" step="2" value="16" />
+            <output id="blockValue" for="block">16 px</output>
+          </label>
+          <div id="methodHint" class="helper" aria-live="polite"></div>
           <div id="brushSize" hidden>
             <label class="row"
               ><span data-i="笔刷半径|Brush radius"></span

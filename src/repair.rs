@@ -42,8 +42,25 @@ impl Area {
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     Light,
+    Dark,
     Fill,
+    Mosaic,
+    Black,
 }
+impl Mode {
+    pub fn is_text(self) -> bool {
+        matches!(self, Self::Light | Self::Dark)
+    }
+}
+pub const fn default_block() -> usize {
+    16
+}
+
+// Mirror studio-range luma (16..235) for dark text. Chroma stays neutral.
+fn mirror(y: u8) -> u8 {
+    251u8.saturating_sub(y)
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Region {
     pub area: Area,
@@ -51,6 +68,8 @@ pub struct Region {
     pub mask: Option<std::sync::Arc<[u8]>>,
     pub enabled: bool,
     pub mode: Mode,
+    #[serde(default = "default_block")]
+    pub block: usize,
     pub start: f64,
     pub end: f64,
     /// Translation is independent of the active interval and shared brush geometry.
@@ -107,8 +126,7 @@ struct Plane {
 }
 pub struct Repair {
     pub region: Region,
-    luma: Plane,
-    chroma: Plane,
+    planes: Option<(Plane, Plane)>,
 }
 
 // Summed areas allow us to omit all marked samples from a neighbourhood in constant time.
@@ -186,12 +204,18 @@ impl Repair {
             h,
             region.end.max(region.keys.last().map_or(0., |k| k.time)),
         )?;
+        if matches!(region.mode, Mode::Mosaic | Mode::Black) {
+            return Ok(Self {
+                region,
+                planes: None,
+            });
+        }
         let a = region.reference(w, h);
         let c = a.padded(w, h);
         let n = c.w * c.h;
         let mut core = vec![0u8; n];
         let mut alpha = vec![0f32; n];
-        let light = region.mode == Mode::Light;
+        let text_mode = region.mode.is_text();
         if region.mask.as_ref().is_some_and(|m| m.len() != a.w * a.h) {
             return Err("画笔选区尺寸无效".into());
         }
@@ -200,7 +224,7 @@ impl Repair {
             ..region.clone()
         };
         let inside = |i: usize| reference.contains(c.x + i % c.w, c.y + i / c.w);
-        if light {
+        if text_mode {
             if frames.is_empty() || frames.iter().any(|v| v.len() != n) {
                 return Err("无法获取采样帧".into());
             }
@@ -209,11 +233,16 @@ impl Repair {
             let mut second = floor.clone();
             for f in frames {
                 for i in 0..n {
-                    if f[i] < floor[i] {
-                        second[i] = floor[i];
-                        floor[i] = f[i];
+                    let value = if region.mode == Mode::Dark {
+                        mirror(f[i])
                     } else {
-                        second[i] = second[i].min(f[i]);
+                        f[i]
+                    };
+                    if value < floor[i] {
+                        second[i] = floor[i];
+                        floor[i] = value;
+                    } else {
+                        second[i] = second[i].min(value);
                     }
                 }
             }
@@ -228,7 +257,7 @@ impl Repair {
                     core[i] = ((floor[i] as f32 - v) > (0.11 * (235. - v)).clamp(8., 23.)) as u8;
                 }
             }
-            // Include wide, even strokes from the same light logo.
+            // Include wide, even strokes from the same logo.
             let refined = Stats::new(&floor, c.w, &dilate(&core, c.w, 2));
             for i in 0..n {
                 if inside(i) {
@@ -245,16 +274,25 @@ impl Repair {
                 }
             }
             if core.iter().filter(|&&x| x != 0).count() < 6 {
-                return Err("未识别到固定浅色文字，请缩小选框或切换到区域填补".into());
+                return Err(if region.mode == Mode::Dark {
+                    "未识别到深色文字，请缩小选框或切换到区域填补"
+                } else {
+                    "未识别到固定浅色文字，请缩小选框或切换到区域填补"
+                }
+                .into());
             }
         } else {
             for (i, v) in core.iter_mut().enumerate() {
                 *v = inside(i) as u8;
             }
         }
-        let mut mask = if light { dilate(&core, c.w, 3) } else { core };
+        let mut mask = if text_mode {
+            dilate(&core, c.w, 3)
+        } else {
+            core
+        };
         // Do not let stroke expansion undo holes explicitly cut with the eraser.
-        if region.mask.is_some() && light {
+        if region.mask.is_some() && text_mode {
             for (i, value) in mask.iter_mut().enumerate() {
                 if !inside(i) {
                     *value = 0;
@@ -283,15 +321,17 @@ impl Repair {
                 pixels,
             }
         };
-        let radius = if light {
+        let radius = if text_mode {
             (a.h.min(a.w) / 10).clamp(5, 14)
         } else {
             4
         };
         Ok(Self {
             region,
-            luma: make(c, mask, alpha, radius),
-            chroma: make(cc, cm, ca, (radius / 2).max(3)),
+            planes: Some((
+                make(c, mask, alpha, radius),
+                make(cc, cm, ca, (radius / 2).max(3)),
+            )),
         })
     }
     pub fn apply(&self, frame: &mut [u8], w: usize, h: usize, time: f64) {
@@ -299,21 +339,83 @@ impl Repair {
             return;
         }
         let n = w * h;
-        let light = self.region.mode == Mode::Light;
         let a = self.region.area_at(time);
+        let Some((luma, chroma)) = &self.planes else {
+            let (y, uv) = frame.split_at_mut(n);
+            let (u, v) = uv.split_at_mut(n / 4);
+            self.region.cover_plane(y, w, a, false);
+            self.region.cover_plane(u, w / 2, a.half(), true);
+            self.region.cover_plane(v, w / 2, a.half(), true);
+            return;
+        };
+        let mode = self.region.mode;
         let anchor = self.region.reference(w, h);
         let delta = [
             a.x as isize - anchor.x as isize,
             a.y as isize - anchor.y as isize,
         ];
-        if !self.luma.apply(&mut frame[..n], w, light, 235., delta) {
+        if !luma.apply(&mut frame[..n], w, mode, 235., delta) {
             return;
         }
         let half = delta.map(|d| d / 2);
-        self.chroma
-            .apply(&mut frame[n..n + n / 4], w / 2, light, 128., half);
-        self.chroma
-            .apply(&mut frame[n + n / 4..], w / 2, light, 128., half);
+        chroma.apply(&mut frame[n..n + n / 4], w / 2, mode, 128., half);
+        chroma.apply(&mut frame[n + n / 4..], w / 2, mode, 128., half);
+    }
+}
+impl Region {
+    // Anchor the grid to the moving selection. Mask holes never contribute
+    // to averages. A chroma sample spans a 2x2 group of luma pixels.
+    fn cover_plane(&self, plane: &mut [u8], stride: usize, a: Area, chroma: bool) {
+        let block = if chroma { self.block / 2 } else { self.block };
+        let selected = |x: usize, y: usize| {
+            self.mask.as_ref().is_none_or(|m| {
+                if !chroma {
+                    return m[y * a.w + x] != 0;
+                }
+                let pitch = a.w * 2;
+                let i = y * 2 * pitch + x * 2;
+                (m[i] | m[i + 1] | m[i + pitch] | m[i + pitch + 1]) != 0
+            })
+        };
+        let index = |x: usize, y: usize| (a.y + y) * stride + a.x + x;
+        for top in (0..a.h).step_by(block) {
+            let bottom = (top + block).min(a.h);
+            for left in (0..a.w).step_by(block) {
+                let right = (left + block).min(a.w);
+                let value = if self.mode == Mode::Black {
+                    if chroma {
+                        128
+                    } else {
+                        16
+                    }
+                } else {
+                    let (mut sum, mut count) = (0u32, 0u32);
+                    for y in top..bottom {
+                        for x in left..right {
+                            if selected(x, y) {
+                                sum += plane[index(x, y)] as u32;
+                                count += 1;
+                            }
+                        }
+                    }
+                    if count == 0 {
+                        continue;
+                    }
+                    ((sum + count / 2) / count) as u8
+                };
+                for y in top..bottom {
+                    if self.mask.is_none() {
+                        plane[index(left, y)..index(right, y)].fill(value);
+                    } else {
+                        for x in left..right {
+                            if selected(x, y) {
+                                plane[index(x, y)] = value;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 impl Plane {
@@ -353,13 +455,18 @@ impl Plane {
         &self,
         plane: &mut [u8],
         stride: usize,
-        light: bool,
+        mode: Mode,
         white: f32,
         delta: [isize; 2],
     ) -> bool {
         let Area { w, h, .. } = self.crop;
-        let raw = sample(plane, stride, self.crop, delta);
-        if light && white == 235. && !self.visible(&raw) {
+        let text_mode = mode.is_text();
+        let dark = mode == Mode::Dark && white == 235.;
+        let mut raw = sample(plane, stride, self.crop, delta);
+        if dark {
+            raw.iter_mut().for_each(|v| *v = mirror(*v));
+        }
+        if text_mode && white == 235. && !self.visible(&raw) {
             return false;
         }
         let x = self.crop.x as isize + delta[0];
@@ -383,7 +490,7 @@ impl Plane {
         };
         let stats = Stats::new(&raw, w, mask);
         let mut inverse = raw.clone();
-        if light {
+        if text_mode {
             for &i in &self.pixels {
                 let a = self.opacity[i].min(0.78);
                 inverse[i] = ((raw[i] as f32 - a * white) / (1. - a))
@@ -405,7 +512,7 @@ impl Plane {
             if count == 0 {
                 continue;
             }
-            if light {
+            if text_mode {
                 let mut values = [0u8; 25];
                 for (k, v) in values.iter_mut().enumerate() {
                     *v = inverse[(py + k / 5).saturating_sub(2).min(h - 1) * w
@@ -447,8 +554,9 @@ impl Plane {
                     }
                 }
             }
+            let value = mean.round().clamp(0., 255.) as u8;
             plane[(py as isize + y) as usize * stride + (px as isize + x) as usize] =
-                mean.round().clamp(0., 255.) as u8;
+                if dark { mirror(value) } else { value };
         }
         true
     }
@@ -494,6 +602,7 @@ mod tests {
                     mask: None,
                     enabled: true,
                     mode,
+                    block: default_block(),
                     start: 1.,
                     end: 2.,
                     keys: vec![],

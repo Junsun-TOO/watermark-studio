@@ -163,7 +163,40 @@
       $('seek').dispatchEvent(new Event('input'))
       await sleep(320)
       await seek(3)
-      await edit('update', { mode: 'Fill' })
+      const chooseMethod = async (value) => {
+        document.querySelector('[data-mode="' + value + '"]').click()
+        await sleep(25)
+        await pendingEdit
+        check(current().mode === value && document.querySelector('.modes .on').dataset.mode === value,
+          'select ' + value)
+      }
+      await chooseMethod('Dark')
+      check($('methodHint').textContent.includes('bright'), 'localized dark method')
+      await chooseMethod('Black')
+      await switchView('side')
+      check(!!after && $('mosaicSize').hidden, 'blackout preview')
+      await chooseMethod('Mosaic')
+      check(view === 'side' && !!after, 'method switch preserves split preview')
+      check(!$('mosaicSize').hidden && +$('block').value === 16, 'default mosaic')
+      $('block').value = '32'
+      for (const type of ['input', 'change']) $('block').dispatchEvent(new Event(type))
+      await sleep(30)
+      await pendingEdit
+      check(view === 'side' && !!after, 'slider refreshes split preview')
+      check(current().block === 32 && $('blockValue').textContent === '32 px', 'block size')
+      await edit('undo')
+      check(current().block === 16 && +$('block').value === 16, 'undo block size')
+      await edit('redo')
+      await switchView('side')
+      check(!!after && current().block === 32, 'mosaic preview')
+      await capture('mosaic')
+      prefs.language = 'zh'
+      language()
+      check(document.querySelector('.layerMethod').textContent === '马赛克', 'localized layer method')
+      await capture('mosaiczh')
+      prefs.language = 'en'
+      language()
+      await switchView('edit')
       settings.quality = 15
       check(dirtyProject() && (await saveProject()), 'save project')
       const savedPath = doc.project
@@ -187,6 +220,7 @@
         doc.project === savedPath &&
           current().keys.length === auto.length &&
           Math.abs(time - 3) < 0.01 &&
+          current().mode === 'Mosaic' && current().block === 32 &&
           settings.quality === 15,
         'round trip',
       )
@@ -204,6 +238,7 @@
         check(el.scrollWidth <= el.clientWidth + 1, 'compact ' + id)
       }
       check(document.querySelector('header').scrollWidth <= innerWidth + 1, 'compact header')
+      check(all('[data-mode]').every((b) => b.scrollWidth <= b.clientWidth + 1), 'compact methods')
       await openVideo(window.testFile.replace('motion-demo.mp4', 'motion-cut.mp4'))
       await edit('rect', { area: a, mode: 'Fill' })
       await trackForward()
@@ -285,7 +320,19 @@
       radius: 12,
       erase: false,
     })
-    check(!!current().mask, 'brush')
+    check(!!current().mask && current().mode === 'Fill', 'brush')
+    await edit('select', { index: null })
+    setTool('brush')
+    document.querySelector('[data-mode="Black"]').click()
+    await sleep(30)
+    point('pointerdown', 250, 160)
+    point('pointermove', 350, 160)
+    point('pointerup', 350, 160)
+    await sleep(40)
+    await pendingEdit
+    check(current()?.mode === 'Black' && !!current().mask, 'brush uses chosen method')
+    await edit('remove')
+    setTool('rect')
     await edit('stroke', { points: [[60, 50]], radius: 5, erase: true })
     await edit('remove')
     prefs = { ...defaults }

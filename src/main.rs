@@ -67,6 +67,15 @@ impl Session {
                 .map(|n| n as usize)
                 .filter(|&n| n < doc.layers.len());
         }
+        let set_method = |r: &mut Region| -> Res<()> {
+            if let Some(m) = a.get("mode") {
+                r.mode = parse(m)?;
+            }
+            if let Some(b) = a.get("block") {
+                r.block = parse(b)?;
+            }
+            Ok(())
+        };
         match action {
             "select" => (),
             "remove" => doc.remove(),
@@ -83,15 +92,9 @@ impl Session {
                     return Err("请只框选水印，至少留出 20% 的画面作参考".into());
                 }
                 if action == "rect" {
-                    doc.add(Region::rect(
-                        area,
-                        dur,
-                        if a["mode"] == "Fill" {
-                            Mode::Fill
-                        } else {
-                            Mode::Light
-                        },
-                    ));
+                    let mut r = Region::rect(area, dur, Mode::Light);
+                    set_method(&mut r)?;
+                    doc.add(r);
                 } else if let Some(i) = doc.selected {
                     doc.layers[i].transform_at(area, time, tolerance, w, h)?;
                 }
@@ -112,6 +115,7 @@ impl Session {
                 if points.len() > 50000 || points.iter().any(|p| p[0] > w || p[1] > h) {
                     return Err("无效笔画".into());
                 }
+                let count = doc.layers.len();
                 doc.stroke_at(
                     &points,
                     parse::<usize>(&a["radius"])?.clamp(1, 240),
@@ -120,6 +124,9 @@ impl Session {
                     dur,
                     time,
                 )?;
+                if doc.layers.len() > count {
+                    set_method(&mut doc.layers[count])?;
+                }
             }
             "update" => {
                 if let Some(i) = doc.selected {
@@ -127,9 +134,7 @@ impl Session {
                     if let Some(b) = a["enabled"].as_bool() {
                         r.enabled = b;
                     }
-                    if let Some(m) = a.get("mode") {
-                        r.mode = parse(m)?;
-                    }
+                    set_method(r)?;
                     let start = a["start"].as_f64().unwrap_or(r.start);
                     let end = a["end"].as_f64().unwrap_or(r.end);
                     if start < 0. || end > dur + 0.00001 || start >= end {

@@ -48,6 +48,8 @@ impl Region {
     pub fn validate(&self, w: usize, h: usize, duration: f64) -> Res<()> {
         let a = self.area;
         if !a.valid(w, h)
+            || !(4..=96).contains(&self.block)
+            || self.block % 2 != 0
             || (a.x | a.y | a.w | a.h) & 1 != 0
             || !self.start.is_finite()
             || !self.end.is_finite()
