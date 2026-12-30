@@ -6,6 +6,8 @@
     <title>净影 · Watermark Studio</title>
     <link rel="stylesheet" href="studio.css" />
     <script src="icons.js" defer></script>
+    <script src="motion.js" defer></script>
+    <script src="projects.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -29,21 +31,51 @@
         </button>
       </nav>
       <div class="push"></div>
-      <button class="bare" id="lang" data-icon="lang" title="English / 简体中文"><span>EN</span></button>
+      <button class="bare" id="lang" data-icon="lang" title="English / 简体中文">
+        <span>EN</span>
+      </button>
       <button
         class="bare square"
         id="appearance"
         data-icon="palette"
         data-tip="外观设置|Appearance"
       ></button>
-      <i class="rule"></i
-      ><button
+      <i class="rule"></i>
+      <div id="projectTools">
+        <button
+          id="projectMenu"
+          aria-haspopup="true"
+          aria-controls="projectList"
+          aria-expanded="false"
+          data-icon="project"
+        >
+          <span data-i="工程|Project"></span><i data-icon="down"></i>
+        </button>
+        <div id="projectList" hidden>
+          <button id="openProject" data-icon="folder">
+            <span data-i="打开工程…|Open project…"></span><kbd>Ctrl Shift O</kbd>
+          </button>
+          <button id="saveProject" data-icon="save">
+            <span data-i="保存工程|Save project"></span><kbd>Ctrl S</kbd>
+          </button>
+          <button id="saveAs" data-icon="copy">
+            <span data-i="工程另存为…|Save project as…"></span><kbd>Ctrl Shift S</kbd>
+          </button>
+        </div>
+      </div>
+      <button
         id="open"
         data-icon="folder"
         data-i="打开视频|Open video"
         data-tip="打开视频 · Ctrl + O|Open video · Ctrl + O"
       ></button>
-      <button class="primary" id="export" data-icon="export" data-i="导出视频|Export" disabled></button>
+      <button
+        class="primary"
+        id="export"
+        data-icon="export"
+        data-i="导出视频|Export"
+        disabled
+      ></button>
     </header>
     <main id="editor">
       <section class="workspace">
@@ -155,24 +187,98 @@
             <p
               data-i="支持 MP4、MOV、MKV、AVI、WebM 等格式|Supports MP4, MOV, MKV, AVI, WebM and more"
             ></p>
-            <button
-              class="primary large"
-              id="pick"
-              data-icon="plus"
-              data-i="选择视频|Choose video"
-            ></button>
+            <div class="row">
+              <button
+                class="primary large"
+                id="pick"
+                data-icon="plus"
+                data-i="选择视频|Choose video"
+              ></button>
+              <button
+                class="large"
+                id="demo"
+                data-icon="tracking"
+                data-i="打开示例工程|Try a project"
+                hidden
+              ></button>
+            </div>
             <div
               class="helper"
               data-i="拖入多个视频或文件夹可批量处理|Drop multiple files or a folder for batch processing"
             ></div>
           </div>
           <canvas id="screen" hidden></canvas>
+          <div id="trackNotice" class="row" role="status" hidden>
+            <span></span>
+            <button class="text" id="restoreEnd" data-i="恢复原时段|Restore interval"></button>
+            <button
+              class="bare square"
+              id="dismissNotice"
+              data-icon="x"
+              data-tip="关闭|Dismiss"
+            ></button>
+          </div>
           <div id="busy" hidden>
             <div class="spinner"></div>
             <span></span><button id="cancelPreview" data-i="取消|Cancel"></button>
           </div>
         </div>
         <div id="transport">
+          <div id="motion" class="row" hidden>
+            <button
+              id="autoTrack"
+              data-icon="tracking"
+              data-i="自动跟踪|Track forward"
+              data-tip="从当前帧跟踪到下一关键帧或时段结束|Track from here to the next keyframe or interval end"
+            ></button>
+            <i class="rule"></i>
+            <div id="keyNav" class="row">
+              <button
+                id="prevKey"
+                class="bare square"
+                data-icon="back"
+                data-tip="上一关键帧 · Alt + ←|Previous keyframe · Alt + ←"
+              ></button>
+              <button
+                id="keyframe"
+                data-icon="diamond"
+                data-tip="添加或移除位置关键帧 · K|Toggle position keyframe · K"
+              >
+                <span></span>
+              </button>
+              <button
+                id="nextKey"
+                class="bare square"
+                data-icon="forward"
+                data-tip="下一关键帧 · Alt + →|Next keyframe · Alt + →"
+              ></button>
+            </div>
+            <span id="keyCount" class="dim"></span>
+            <div class="push"></div>
+            <span
+              id="motionTip"
+              class="dim"
+              data-i="添加首帧后，移动选区即可记录位置|Add a key, then move the selection at a later frame"
+            ></span>
+            <div id="motionOptions" class="row" hidden>
+              <select id="interpolation" data-tip="关键帧间的位置变化|Movement between keyframes">
+                <option value="linear" data-i="平滑移动|Linear"></option>
+                <option value="hold" data-i="定点跳转|Hold"></option>
+              </select>
+              <button
+                class="bare square"
+                id="showPath"
+                data-icon="route"
+                data-tip="显示或隐藏运动轨迹|Show or hide motion path"
+              ></button>
+              <button
+                class="bare square"
+                id="clearKeys"
+                data-icon="reset"
+                data-tip="清除轨迹，固定在当前位置|Clear path and keep the current position"
+              ></button>
+            </div>
+          </div>
           <div class="row">
             <button
               class="bare square"
@@ -195,8 +301,29 @@
             <time id="clock">00:00.000</time><span class="dim">/</span
             ><time id="duration">00:00.000</time>
             <div class="push"></div>
-            <span id="meta" class="dim"></span
-            ><button
+            <span id="meta" class="dim"></span>
+            <div id="zoomControls" hidden>
+              <button
+                class="bare square"
+                id="zoomOut"
+                data-icon="minus"
+                data-tip="缩小|Zoom out"
+              ></button>
+              <button
+                class="bare"
+                id="zoomLevel"
+                data-tip="还原缩放 · 鼠标中键拖动画面|Reset zoom · Middle-drag to pan"
+              >
+                100%
+              </button>
+              <button
+                class="bare square"
+                id="zoomIn"
+                data-icon="plus"
+                data-tip="放大|Zoom in"
+              ></button>
+            </div>
+            <button
               id="fit"
               class="bare"
               data-icon="fit"
@@ -207,7 +334,16 @@
           <div id="track">
             <div id="ticks"></div>
             <div id="range"></div>
-            <input type="range" id="seek" min="0" max="1" value="0" step=".001" aria-label="Timeline" />
+            <div id="markers"></div>
+            <input
+              type="range"
+              id="seek"
+              min="0"
+              max="1"
+              value="0"
+              step=".001"
+              aria-label="Timeline"
+            />
           </div>
         </div>
       </section>
@@ -227,7 +363,7 @@
               <i data-icon="sun"></i>
               <div>
                 <b data-i="浅色文字|Light text"></b
-                ><span data-i="适合白色、半透明的固定水印|For white or translucent text"></span>
+                ><span data-i="适合白色或半透明的文字水印|For white or translucent text"></span>
               </div>
               <i class="radio"></i>
             </button>
@@ -250,7 +386,15 @@
           </div>
           <section id="properties">
             <div class="divider"></div>
-            <h2 data-i="位置与尺寸|Position & size"></h2>
+            <div class="row">
+              <h2 data-i="位置与尺寸|Position & size"></h2>
+              <div class="push"></div>
+              <small
+                id="motionBadge"
+                hidden
+                data-tip="位置随关键帧变化，宽高与笔画在全片共用|Position follows keys. Size and brush shape apply throughout."
+              ></small>
+            </div>
             <div id="coords" class="grid"></div>
             <div class="divider"></div>
             <h2 data-i="生效时段|Active interval"></h2>
@@ -297,6 +441,29 @@
       <span id="engine"></span><i class="rule"></i><i data-icon="shield"></i
       ><span data-i="本地处理|Local processing"></span>
     </footer>
+    <dialog id="tracking">
+      <div class="row">
+        <i data-icon="tracking"></i>
+        <h2 data-i="正在跟踪水印|Tracking watermark"></h2>
+        <div class="push"></div>
+        <span id="trackPercent">0%</span>
+      </div>
+      <progress id="trackProgress" value="0" max="100"></progress>
+      <p
+        data-i="将生成可编辑的位置关键帧，取消会保留原轨迹。|This adds editable position keyframes. Cancel to keep the original path."
+      ></p>
+      <button id="cancelTrack" data-i="取消跟踪|Cancel tracking"></button>
+    </dialog>
+    <dialog id="unsaved">
+      <h2 data-i="保存当前工程？|Save changes to this project?"></h2>
+      <p id="unsavedText"></p>
+      <div class="row">
+        <button id="discard" class="bare" data-i="不保存|Don’t save"></button>
+        <div class="push"></div>
+        <button id="stay" data-i="取消|Cancel"></button>
+        <button id="saveFirst" class="primary" data-i="保存工程|Save project"></button>
+      </div>
+    </dialog>
     <dialog id="prefs">
       <div class="row">
         <h2 data-i="外观设置|Appearance"></h2>

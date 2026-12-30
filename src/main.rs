@@ -1,15 +1,16 @@
 #![windows_subsystem = "windows"]
+mod project_io;
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         Arc, Mutex,
     },
     thread,
     time::Duration,
 };
-use tauri::{ipc::Response, AppHandle, Manager};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager};
 use watermark_studio::{
     editor::Editor,
     encoding::{self, Control, Settings},
@@ -24,14 +25,23 @@ struct Session {
     editor: Editor,
     plans: Option<Arc<Vec<Repair>>>,
     revision: u64,
+    project_path: Option<PathBuf>,
+    saved: Vec<Region>,
+    saved_settings: Option<Settings>,
+    options_changed: bool,
+    relinked: bool,
 }
 impl Session {
     fn current(&self) -> Res<&Video> {
         self.video.as_ref().ok_or_else(|| "请先打开视频".into())
     }
+    fn modified(&self) -> bool {
+        self.relinked || self.editor.doc.layers != self.saved
+    }
     fn snapshot(&self) -> Value {
         let e = &self.editor;
         json!({"video":self.video.as_ref().map(|v|json!({"path":v.path,"w":v.w,"h":v.h,"duration":v.duration,"fps":v.fps,"audio":v.audio_tracks,"audioRate":v.audio_rate})),
+            "project":self.project_path,"modified":self.modified(),"relinked":self.relinked,
             "layers":e.doc.layers,"selected":e.doc.selected,"undo":e.can_undo(),"redo":e.can_redo(),"revision":self.revision})
     }
     fn changed(&mut self) {
@@ -41,6 +51,8 @@ impl Session {
     fn edit(&mut self, a: &Value) -> Res<Value> {
         let v = self.current()?;
         let (w, h, dur) = (v.w, v.h, v.duration);
+        let time = a["time"].as_f64().unwrap_or(0.).clamp(0., v.last());
+        let tolerance = 0.45 / v.fps;
         let mut doc = self.editor.doc.clone();
         let action = a["kind"].as_str().unwrap_or_default();
         if action == "undo" || action == "redo" {
@@ -81,7 +93,18 @@ impl Session {
                         },
                     ));
                 } else if let Some(i) = doc.selected {
-                    doc.layers[i].transform(area);
+                    doc.layers[i].transform_at(area, time, tolerance, w, h)?;
+                }
+            }
+            "key" | "clearKeys" | "hold" => {
+                if let Some(i) = doc.selected {
+                    let r = &mut doc.layers[i];
+                    match action {
+                        "key" => r.toggle_key(time, tolerance)?,
+                        "clearKeys" => r.clear_keys(time),
+                        _ if !r.keys.is_empty() => r.hold = a["hold"] == true,
+                        _ => (),
+                    }
                 }
             }
             "stroke" => {
@@ -89,12 +112,13 @@ impl Session {
                 if points.len() > 50000 || points.iter().any(|p| p[0] > w || p[1] > h) {
                     return Err("无效笔画".into());
                 }
-                doc.stroke(
+                doc.stroke_at(
                     &points,
                     parse::<usize>(&a["radius"])?.clamp(1, 240),
                     a["erase"] == true,
                     [w, h],
                     dur,
+                    time,
                 )?;
             }
             "update" => {
@@ -116,6 +140,9 @@ impl Session {
                 }
             }
             _ => return Err("Unknown edit".into()),
+        }
+        if let Some(r) = doc.current() {
+            r.validate(w, h, dur)?;
         }
         if self.editor.commit(doc, false) {
             self.changed();
@@ -149,10 +176,16 @@ struct Studio {
     playback: Arc<Mutex<Playback>>,
     export: Arc<Mutex<Export>>,
     preview: Mutex<Stop>,
+    tracking: Mutex<Option<Stop>>,
+    track_progress: AtomicU32,
+    allow_close: AtomicBool,
 }
 type PreviewInput = (Video, Option<Arc<Vec<Repair>>>, Stop);
 impl Studio {
     fn stop(&self) {
+        if let Some(stop) = self.tracking.lock().unwrap().as_ref() {
+            stop.store(true, Ordering::Release);
+        }
         let mut p = self.playback.lock().unwrap();
         p.stop.store(true, Ordering::Release);
         p.running = false;
@@ -172,7 +205,52 @@ impl Studio {
             playback: Default::default(),
             export: Default::default(),
             preview: Default::default(),
+            tracking: Default::default(),
+            track_progress: Default::default(),
+            allow_close: Default::default(),
         }
+    }
+    fn track(&self, from: f64) -> Res<Value> {
+        let (v, index, r, rev) = {
+            let s = self.session.lock().unwrap();
+            let index = s.editor.doc.selected.ok_or("请先在画面上框选水印")?;
+            (
+                s.current()?.clone(),
+                index,
+                s.editor.doc.layers[index].clone(),
+                s.revision,
+            )
+        };
+        let stop = Stop::default();
+        {
+            let mut active = self.tracking.lock().unwrap();
+            if active.is_some() {
+                return Err("正在跟踪".into());
+            }
+            self.track_progress.store(0, Ordering::Release);
+            *active = Some(stop.clone());
+        }
+        let result = watermark_studio::tracking::track(&v, &r, from, &stop, |p| {
+            self.track_progress
+                .store((p * 100.).round() as u32, Ordering::Release);
+        });
+        let mut active = self.tracking.lock().unwrap();
+        *active = None;
+        let mut s = self.session.lock().unwrap();
+        if stop.load(Ordering::Acquire) || s.revision != rev || s.editor.doc.selected != Some(index)
+        {
+            return Err("已取消".into());
+        }
+        let result = result?;
+        let mut next = s.editor.doc.clone();
+        let layer = &mut next.layers[index];
+        let trimmed = result.apply_to(layer, &v)?;
+        if s.editor.commit(next, false) {
+            s.changed();
+        }
+        Ok(
+            json!({"doc":s.snapshot(),"until":result.until,"lost":result.lost,"trimmed":trimmed,"previousEnd":r.end,"count":result.keys.len()}),
+        )
     }
     fn input(&self, fixed: bool) -> Res<PreviewInput> {
         self.stop();
@@ -316,7 +394,16 @@ fn batch(st: &Studio, a: &Value) -> Res<Value> {
         "cancel" => q.cancel(id),
         "retry" => q.retry(id),
         _ if q.started => return Err("队列运行中".into()),
-        "save" => config(&mut q, a)?,
+        "save" => {
+            config(&mut q, a)?;
+            if a.get("settings").is_some() {
+                let mut s = st.session.lock().unwrap();
+                s.options_changed = s
+                    .saved_settings
+                    .as_ref()
+                    .is_some_and(|old| *old != q.data.config.settings);
+            }
+        }
         "start" => {
             config(&mut q, a)?;
             q.begin()?;
@@ -444,7 +531,7 @@ fn checking() -> bool {
 fn run(st: &Studio, op: &str, a: Value) -> Res<Value> {
     match op {
         "init" => Ok(
-            json!({"file":std::env::args_os().nth(1).map(PathBuf::from),"queue":queue_info(&st.queue.lock().unwrap()),"check":checking()}),
+            json!({"file":std::env::args_os().nth(1).map(PathBuf::from),"example":project_io::example(),"queue":queue_info(&st.queue.lock().unwrap()),"check":checking()}),
         ),
         "devices" => Ok(Value::Array(
             encoding::devices()
@@ -475,28 +562,17 @@ fn run(st: &Studio, op: &str, a: Value) -> Res<Value> {
                 json!(file.pick_file())
             })
         }
-        "open" => {
-            st.stop();
-            let path: PathBuf = parse(&a["path"])?;
-            if path.is_dir() {
-                return Ok(json!({"folder":true}));
-            }
-            let v = media::inspect(path)?;
-            let mut editor = Editor::default();
-            if a["template"] == true {
-                let q = st.queue.lock().unwrap();
-                if let Some(t) = &q.data.config.template {
-                    if let Ok(layers) = t.adapt(&v, q.data.config.relative) {
-                        editor.doc.layers = layers;
-                        editor.doc.selected = Some(0);
-                    }
+        "open" => project_io::open(st, &a),
+        "pickProject" => Ok(project_io::pick(a["en"] == true)),
+        "saveProject" => project_io::save(st, &a),
+        "track" => st.track(parse(&a["time"])?),
+        "trackProgress" => {
+            if a["cancel"] == true {
+                if let Some(stop) = st.tracking.lock().unwrap().as_ref() {
+                    stop.store(true, Ordering::Release);
                 }
             }
-            let mut s = st.session.lock().unwrap();
-            s.video = Some(v);
-            s.editor = editor;
-            s.changed();
-            Ok(s.snapshot())
+            Ok(json!(st.track_progress.load(Ordering::Acquire)))
         }
         "edit" => {
             st.stop();
@@ -544,8 +620,23 @@ fn run(st: &Studio, op: &str, a: Value) -> Res<Value> {
 }
 #[tauri::command]
 async fn studio(app: AppHandle, op: String, args: Value) -> Res<Value> {
+    if op == "closeConfirmed" {
+        let win = app.get_webview_window("main").ok_or("Window unavailable")?;
+        app.state::<Studio>()
+            .allow_close
+            .store(true, Ordering::Release);
+        win.close().map_err(|e| e.to_string())?;
+        return Ok(Value::Null);
+    }
     #[cfg(feature = "ui-check")]
     if checking() {
+        if op == "tryClose" {
+            app.get_webview_window("main")
+                .ok_or("Window unavailable")?
+                .close()
+                .map_err(|e| e.to_string())?;
+            return Ok(Value::Null);
+        }
         if op == "capture" {
             use webview2_com::{
                 CapturePreviewCompletedHandler,
@@ -634,6 +725,15 @@ fn main() {
         .on_window_event(|win, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let st = win.state::<Studio>();
+                let dirty = {
+                    let s = st.session.lock().unwrap();
+                    s.modified() || s.options_changed
+                };
+                if dirty && !st.allow_close.swap(false, Ordering::AcqRel) {
+                    api.prevent_close();
+                    let _ = win.emit("confirm-exit", ());
+                    return;
+                }
                 st.stop();
                 let mut q = st.queue.lock().unwrap();
                 let e = st.export.lock().unwrap();

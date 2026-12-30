@@ -44,6 +44,26 @@ const pretty = {
   Webm: 'WebM',
 }
 const messages = {
+  '选区特征不足，请框住清晰边缘并留出少量背景':
+    'Select distinct edges and leave a small margin of background.',
+  '未能跟上目标，请重新框选或手动添加关键帧':
+    'Tracking lost the target. Refine the selection or add manual keys.',
+  '请将播放头移到生效时段内，并留出至少两帧':
+    'Move inside the active interval and leave at least two frames.',
+  '关键帧过多，请分段处理': 'Too many keys. Track a shorter segment.',
+  正在跟踪: 'Tracking in progress',
+  请切换到平滑移动后再跟踪: 'Choose Linear before tracking.',
+  工程文件损坏或格式无效: 'Damaged or invalid project file.',
+  '工程文件超过 64 MB，请减少选区或笔画':
+    'Project exceeds 64 MB. Use fewer selections or brush strokes.',
+  此工程版本不受支持: 'Unsupported project version.',
+  无法读取工程: 'Cannot open the project',
+  无法保存工程: 'Cannot save the project',
+  找不到工程源视频: 'Cannot find the source video.',
+  '视频尺寸、帧率或时长与工程不匹配':
+    'The size, frame rate or duration does not match the project.',
+  '请使用 .wmstudio 工程扩展名': 'Use the .wmstudio project extension.',
+  '工程已保存，后续编辑尚未保存': 'Project saved. More recent edits remain unsaved.',
   无效笔画: 'Invalid brush stroke.',
   '选区模板无效，请重新设置': 'Invalid template. Select the area again.',
   '选区数据损坏，请重新绘制': 'Damaged selection data. Redraw the area.',
@@ -102,7 +122,8 @@ const messages = {
   未能保存队列: 'Could not save queue',
   '本窗口不保存队列。': 'This window cannot save the queue. ',
   另一窗口正在使用本地队列: 'Another window is using the queue.',
-  '选区时段不在视频内，请改用按比例适配': 'The selection is outside the clip. Try proportional timing.',
+  '选区时段不在视频内，请改用按比例适配':
+    'The selection is outside the clip. Try proportional timing.',
   '缩放后选区过大，请缩小选区': 'Scaled selection is too large. Make it smaller.',
   '画笔过细，缩放后没有可处理的像素': 'Brush marks are too fine for the scaled video.',
   编码失败: 'Encoding failed',
@@ -246,6 +267,7 @@ function initAppearance() {
   listen('.close', (b) => b.closest('dialog').close())
   all('dialog').forEach((d) => {
     d.onclose = () => {
+      if (!d.contains($('toast'))) return
       $('toast').hidden = true
       document.body.appendChild($('toast'))
     }
@@ -259,6 +281,7 @@ let doc = { video: null, layers: [], selected: null },
   split = 0.5,
   peek = false,
   zoom = 1,
+  pan = [0, 0],
   drag = null,
   geo = null
 let queue = null,
@@ -315,6 +338,7 @@ function timeline() {
   $('seek').value = time
   $('seek').style.setProperty('--progress', (time / (v?.duration || 1)) * 100 + '%')
   const r = current()
+  updateMotion()
   $('range').hidden = !r
   if (r) {
     $('range').style.left = (r.start / v.duration) * 100 + '%'
@@ -327,6 +351,7 @@ function waiting(flag, label) {
   $('busy').querySelector('span').textContent = label || t('正在分析选区…', 'Analyzing selections…')
 }
 function stop() {
+  clearTimeout(seekTimer)
   seq++
   playing = false
   waiting(false)
@@ -335,6 +360,7 @@ function stop() {
 }
 async function seek(pos = time, play = false) {
   if (!v) return
+  clearTimeout(seekTimer)
   const token = ++seq
   playing = play
   $('play').innerHTML = icon(play ? 'pause' : 'play')
@@ -343,7 +369,8 @@ async function seek(pos = time, play = false) {
     if (seq === token) waiting(true, fixed ? undefined : t('读取画面…', 'Reading frame…'))
   }, 220)
   try {
-    const bytes = await invoke('frame', { time: clamp(pos, 0, v.duration), fixed, play })
+    const frameTime = Math.round(pos * v.fps) / v.fps
+    const bytes = await invoke('frame', { time: clamp(frameTime, 0, v.duration), fixed, play })
     if (token !== seq) return
     waiting(false)
     clearTimeout(timer)
@@ -379,42 +406,61 @@ async function switchView(next) {
   if (v) await seek()
 }
 async function openVideo(path, template = false) {
-  if (!path || exporting || queue?.started) return
+  if (!path || exporting || queue?.started || opening || projectBusy || trackingActive) return
   await stop()
   if (template && v?.path === path && enabled()) {
     editingTemplate = true
     showPage(false)
     return
   }
-  waiting(true, t('正在打开视频…', 'Opening video…'))
+  opening = true
   try {
-    const data = await call('open', { path, template })
+    if (!(await mayLeave())) return
+    clearTimeout(seekTimer)
+    waiting(true, t('正在打开视频…', 'Opening video…'))
+    const data = await call('open', { path, template, en: en() })
+    if (!data) return
+    clearTimeout(toastTimer)
+    $('toast').hidden = true
     if (data.folder) {
       await enterBatch(false)
       return addPaths([path])
     }
     doc = data
     v = doc.video
-    editingTemplate = template
+    editingTemplate = template && !doc.project
+    projectSettings = data.settings ? settingsKey(data.settings) : null
+    if (data.settings) settings = data.settings
     tool = 'rect'
-    time = 0
+    time = data.time || 0
     view = 'edit'
     mode = 'Light'
     zoom = 1
+    pan = [0, 0]
     split = 0.5
     before = after = null
     drag = null
     showPage(false)
     refresh()
     await seek()
+    if (data.relinked)
+      toast(
+        t(
+          '已重新定位源视频，请保存工程以更新路径。',
+          'Source relinked. Save the project to update its path.',
+        ),
+      )
   } finally {
+    opening = false
     waiting(false)
   }
 }
 function edit(kind, args = {}) {
+  const at = time
   const change = async () => {
+    if (trackingActive || !v) return
     await stop()
-    const updated = await call('edit', { kind, ...args })
+    const updated = await call('edit', { kind, time: at, ...args })
     if (updated.revision !== doc.revision) after = null
     doc = updated
     view = 'edit'
@@ -449,9 +495,14 @@ function draw() {
   const k = Math.min(ww / v.w, H / v.h) * zoom,
     w = k * v.w,
     h = k * v.h,
-    x = (ww - w) / 2,
-    y = (H - h) / 2
-  geo = { k, x, y, w, h }
+    maxX = Math.max(0, (w - ww) / 2),
+    maxY = Math.max(0, (h - H) / 2),
+    x = (ww - w) / 2 + clamp(pan[0], -maxX, maxX),
+    y = (H - h) / 2 + clamp(pan[1], -maxY, maxY)
+  geo = { k, x, y, w, h, ww, H }
+  $('zoomLevel').textContent = Math.round(zoom * 100) + '%'
+  $('zoomOut').disabled = zoom <= 1
+  $('zoomIn').disabled = zoom >= 8
   function image(c, offset = 0) {
     ctx.drawImage(c, x + offset, y, w, h)
   }
@@ -539,10 +590,11 @@ function draw() {
           }
     }
   }
+  drawPath(current(), x, y, k)
   doc.layers.forEach((r, i) => {
     if (r.enabled)
       box(
-        drag?.index === i && drag.area ? drag.area : r.area,
+        drag?.index === i && drag.area ? drag.area : areaAt(r),
         time >= r.start && time < r.end ? accent : '#ffac63',
         i === doc.selected,
         r,
@@ -568,7 +620,7 @@ function point(ev) {
   ]
 }
 function hit(X, Y) {
-  const a = current()?.area
+  const a = areaAt(current())
   if (a && current().enabled) {
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
@@ -580,14 +632,22 @@ function hit(X, Y) {
   }
   for (let i = doc.layers.length - 1; i >= 0; i--) {
     const r = doc.layers[i],
-      b = r.area
+      b = areaAt(r)
     if (r.enabled && X >= b.x && Y >= b.y && X <= b.x + b.w && Y <= b.y + b.h)
       return { kind: 'move', index: i, origin: b }
   }
   return null
 }
 canvas.onpointerdown = (e) => {
-  if (e.button !== 0 || !v || !geo || busy || peek) return
+  if (!v || !geo || busy || peek) return
+  if ((e.button === 1 || (e.button === 0 && e.shiftKey)) && zoom > 1) {
+    e.preventDefault()
+    drag = { kind: 'pan', x: e.clientX, y: e.clientY, offset: [...pan] }
+    if (e.isTrusted) canvas.setPointerCapture(e.pointerId)
+    canvas.style.cursor = 'grabbing'
+    return
+  }
+  if (e.button !== 0) return
   if (playing) run(stop)
   const [X, Y] = point(e)
   if (view === 'wipe') {
@@ -635,6 +695,11 @@ canvas.onpointermove = (e) => {
                     : 'nesw-resize'
     return
   }
+  if (drag.kind === 'pan') {
+    pan = boundPan(drag.offset[0] + e.clientX - drag.x, drag.offset[1] + e.clientY - drag.y)
+    draw()
+    return
+  }
   if (drag.kind === 'wipe') {
     slide(X)
     return
@@ -673,9 +738,17 @@ canvas.onpointerup = (e) => {
   const d = drag
   drag = null
   run(async () => {
+    if (d.kind === 'pan') {
+      canvas.style.cursor = 'default'
+      return
+    }
     if (d.kind === 'wipe') return
     if (d.points)
-      await edit('stroke', { points: d.points, erase: tool === 'erase', radius: +$('radius').value })
+      await edit('stroke', {
+        points: d.points,
+        erase: tool === 'erase',
+        radius: +$('radius').value,
+      })
     else if (d.kind === 'rect') {
       if (d.area?.w >= 6 && d.area?.h >= 6) await edit('rect', { area: d.area, mode })
       else await edit('select', { index: null })
@@ -700,8 +773,8 @@ function refresh() {
   canvas.hidden = !v
   $('empty').hidden = !!v
   $('stage').classList.toggle('loaded', !!v)
-  $('file').textContent = v ? nameOf(v.path) : t('就绪', 'Ready')
-  $('file').title = v?.path || ''
+  projectStatus()
+  $('zoomControls').hidden = !v
   $('meta').textContent = v ? `${v.w} × ${v.h}  ·  ${Number(v.fps.toFixed(2))} fps` : ''
   $('export').disabled = !enabled() || exporting || queue?.started
   $('export').hidden = batchPage
@@ -743,7 +816,7 @@ function refresh() {
     $('coords').innerHTML = ['x', 'y', 'w', 'h']
       .map(
         (k) =>
-          `<label><span>${{ x: 'X', y: 'Y', w: t('宽', 'W'), h: t('高', 'H') }[k]}</span><input type="number" step="2" min="${k === 'w' || k === 'h' ? 6 : 0}" data-axis="${k}" value="${r.area[k]}"></label>`,
+          `<label><span>${{ x: 'X', y: 'Y', w: t('宽', 'W'), h: t('高', 'H') }[k]}</span><input type="number" step="2" min="${k === 'w' || k === 'h' ? 6 : 0}" data-axis="${k}" value="${areaAt(r)[k]}"></label>`,
       )
       .join('')
     $('interval').innerHTML = ['start', 'end']
@@ -770,7 +843,7 @@ $('layers').onclick = (e) => {
   )
 }
 $('coords').onchange = (e) => {
-  const a = { ...current().area, [e.target.dataset.axis]: even(+e.target.value) }
+  const a = { ...areaAt(current()), [e.target.dataset.axis]: even(+e.target.value) }
   a.x = clamp(a.x, 0, v.w - 6)
   a.y = clamp(a.y, 0, v.h - 6)
   a.w = clamp(a.w, 6, v.w - a.x)
@@ -782,7 +855,8 @@ $('interval').onchange = (e) =>
 $('interval').onclick = (e) => {
   if (e.target.dataset.now) run(() => edit('update', { [e.target.dataset.now]: time }))
 }
-$('radius').oninput = () => (document.querySelector('output').textContent = $('radius').value + ' px')
+$('radius').oninput = () =>
+  (document.querySelector('output').textContent = $('radius').value + ' px')
 listen('[data-view]', (b) => switchView(b.dataset.view))
 listen('[data-mode]', (b) => {
   mode = b.dataset.mode
@@ -798,10 +872,40 @@ click('cancelPreview', stop)
 click('play', () => (playing ? stop() : seek(time >= v.duration - 1.01 / v.fps ? 0 : time, true)))
 click('prev', () => seek(time - 1 / v.fps))
 click('next', () => seek(time + 1 / v.fps))
-click('fit', () => {
-  zoom = 1
+function boundPan(x, y) {
+  const maxX = Math.max(0, (geo.w - geo.ww) / 2),
+    maxY = Math.max(0, (geo.h - geo.H) / 2)
+  return [clamp(x, -maxX, maxX), clamp(y, -maxY, maxY)]
+}
+function zoomTo(next, px, py) {
+  if (!geo || !v) return
+  const nextZoom = clamp(next, 1, 8)
+  const scale = nextZoom / zoom
+  const X = (px ?? geo.ww / 2) - geo.ww / 2,
+    Y = (py ?? geo.H / 2) - geo.H / 2
+  pan =
+    nextZoom === 1
+      ? [0, 0]
+      : [
+          X + (geo.x + geo.w / 2 - geo.ww / 2 - X) * scale,
+          Y + (geo.y + geo.h / 2 - geo.H / 2 - Y) * scale,
+        ]
+  zoom = nextZoom
   draw()
-})
+  pan = boundPan(...pan)
+}
+canvas.onwheel = (e) => {
+  if (drag || !v || !geo) return
+  e.preventDefault()
+  const b = canvas.getBoundingClientRect()
+  let x = e.clientX - b.left
+  if (geo.ww < canvas.clientWidth && x > geo.ww) x -= geo.ww + 8
+  zoomTo(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), x, e.clientY - b.top)
+}
+click('fit', () => zoomTo(1))
+click('zoomLevel', () => zoomTo(1))
+click('zoomIn', () => zoomTo(zoom * 1.25))
+click('zoomOut', () => zoomTo(zoom / 1.25))
 let seekTimer
 $('seek').oninput = (e) => {
   if (playing) run(stop)
@@ -960,6 +1064,7 @@ function mountOptions(isBatch) {
 }
 let changes = Promise.resolve()
 function saveSettings() {
+  projectStatus()
   summary()
   if (batchPage) mountOptions(true)
   if ($('output').open) singleOptions()
@@ -1181,7 +1286,11 @@ click('addVideos', () => pick(true))
 click('addFolder', () => pick(false, true))
 
 document.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
+  if (
+    document.querySelector('dialog[open]') ||
+    (e.target !== $('seek') && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
+  )
+    return
   const key = e.key.toLowerCase()
   if (e.ctrlKey && key === 'o') {
     e.preventDefault()
@@ -1209,6 +1318,7 @@ document.addEventListener('keydown', (e) => {
     peek = true
     draw()
   }
+  if (key === 'k' && current() && !e.repeat) run(() => edit('key'))
   if (key === 'delete') run(() => edit('remove'))
   if (key === 'escape') {
     if (drag) {
@@ -1225,7 +1335,8 @@ document.addEventListener('keydown', (e) => {
     run(() => switchView(['edit', 'result', 'side', 'wipe'][+key - 1]))
   if (key === 'arrowleft' || key === 'arrowright') {
     e.preventDefault()
-    run(() => seek(time + (key === 'arrowleft' ? -1 : 1) / v.fps))
+    const dir = key === 'arrowleft' ? -1 : 1
+    run(() => (e.altKey ? jumpKey(dir) : seek(time + dir / v.fps)))
   }
 })
 document.addEventListener('keyup', (e) => {
@@ -1240,12 +1351,28 @@ window.addEventListener('blur', () => {
 })
 async function start() {
   initAppearance()
+  initProjects()
+  initMotion()
   language()
   const init = await call('init')
   queue = init.queue
   settings = queue.config.settings
+  $('demo').hidden = !init.example
+  click('demo', () => openVideo(init.example))
   showPage(!init.file && queue.items.some((j) => j.status === 'Waiting'))
   const listen = window.__TAURI__.event.listen
+  await listen('confirm-exit', () =>
+    run(async () => {
+      if (trackingActive) {
+        const done = new Promise((resolve) =>
+          $('tracking').addEventListener('close', resolve, { once: true }),
+        )
+        $('cancelTrack').click()
+        await done
+      }
+      if (await mayLeave()) await call('closeConfirmed')
+    }),
+  )
   await listen('tauri://drag-enter', () => {
     if (!queue.started && !document.querySelector('dialog[open]')) $('drop').hidden = false
   })
@@ -1254,7 +1381,11 @@ async function start() {
     $('drop').hidden = true
     if (queue.started || document.querySelector('dialog[open]')) return
     run(() =>
-      batchPage || payload.paths.length > 1 ? addPaths(payload.paths) : openVideo(payload.paths[0]),
+      payload.paths.length === 1 && /\.wmstudio$/i.test(payload.paths[0])
+        ? openVideo(payload.paths[0])
+        : batchPage || payload.paths.length > 1
+          ? addPaths(payload.paths)
+          : openVideo(payload.paths[0]),
     )
   })
   run(async () => {

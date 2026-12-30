@@ -242,11 +242,91 @@ impl Drop for Running {
         let _ = self.0.wait();
     }
 }
+/// Decode a bounded stream of luma samples. Frame numbers use the same CFR
+/// grid as export. No frame cache is kept, even for a long tracking pass.
+pub(crate) fn sample_luma(
+    v: &Video,
+    start: f64,
+    end: f64,
+    step: usize,
+    mut consume: impl FnMut(f64, &[u8]) -> Res<bool>,
+) -> Res<()> {
+    let first = (start * v.fps - 1e-6).ceil().max(0.) as usize;
+    let last =
+        ((end * v.fps - 1e-6).ceil() as usize).min((v.duration * v.fps).round().max(1.) as usize);
+    if first >= last {
+        return Err("无法获取采样帧".into());
+    }
+    let count = (last - first).div_ceil(step);
+    let seek = first as f64 / v.fps;
+    let filter = format!(
+        "fps={}:round=near,select='not(mod(n,{}))',{},extractplanes=y",
+        v.rate,
+        step,
+        v.filter()
+    );
+    let mut child = Running(
+        cmd("ffmpeg")
+            .args(["-ss", &format!("{seek:.8}"), "-i"])
+            .arg(&v.path)
+            .args([
+                "-map",
+                "0:V:0",
+                "-vf",
+                &filter,
+                "-fps_mode",
+                "passthrough",
+                "-frames:v",
+                &count.to_string(),
+                "-f",
+                "rawvideo",
+                "pipe:1",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(io)?,
+    );
+    let errors = stderr(&mut child.0);
+    let mut pipe = child.0.stdout.take().unwrap();
+    let mut raw = vec![0; v.w * v.h];
+    for i in 0..count {
+        if pipe.read(&mut raw[..1]).map_err(io)? == 0 {
+            break;
+        }
+        pipe.read_exact(&mut raw[1..]).map_err(io)?;
+        if !consume((first + i * step) as f64 / v.fps, &raw)? {
+            return Ok(());
+        }
+    }
+    drop(pipe);
+    if !child.0.wait().map_err(io)?.success() {
+        return Err(format!("解码失败  {}", errors.join().unwrap_or_default()));
+    }
+    Ok(())
+}
+
 fn calibrate(v: &Video, r: &Region, ctl: &Control) -> Res<Repair> {
     ctl.checkpoint()?;
-    let c = r.area.padded(v.w, v.h);
+    r.validate(v.w, v.h, v.duration)?;
+    let anchor = r.reference(v.w, v.h);
+    let c = anchor.padded(v.w, v.h);
     let mut samples = vec![];
-    if r.mode == Mode::Light {
+    if r.mode == Mode::Light && !r.keys.is_empty() {
+        let end = r.end.min(r.start + 30.);
+        let count = (96_000_000 / (c.w * c.h)).clamp(3, 90);
+        let step = (((end - r.start) * v.fps / count as f64).ceil() as usize).max(1);
+        sample_luma(v, r.start, end, step, |time, frame| {
+            ctl.checkpoint()?;
+            let a = r.area_at(time);
+            let delta = [
+                a.x as isize - anchor.x as isize,
+                a.y as isize - anchor.y as isize,
+            ];
+            samples.push(crate::repair::sample(frame, v.w, c, delta));
+            Ok(samples.len() < count)
+        })?;
+    } else if r.mode == Mode::Light {
         let sec = (r.end - r.start).min(30.);
         let num = (96000000 / (c.w * c.h)).clamp(3, 90);
         let rate = (num as f64 / sec).min(v.fps);
@@ -568,7 +648,14 @@ pub fn play(
     stop: &Stop,
     mut callback: impl FnMut(f64, Vec<u8>, Option<Vec<u8>>),
 ) -> Res<()> {
-    let rate = v.fps.min(18.);
+    // Keep the displayed timestamp on the same source frame as the moving
+    // repair, even when the preview drops frames to stay under 18 fps.
+    let step = (v.fps / 18.).max(1.);
+    let filter = format!(
+        "fps={}:round=near,select='eq(n,round(selected_n*{step:.12}))',{}",
+        v.rate,
+        v.filter()
+    );
     let mut dec = Running(
         cmd("ffmpeg")
             .args(["-ss", &format!("{start:.7}"), "-i"])
@@ -577,7 +664,9 @@ pub fn play(
                 "-map",
                 "0:V:0",
                 "-vf",
-                &format!("fps={rate:.8},{}", v.filter()),
+                &filter,
+                "-fps_mode",
+                "passthrough",
                 "-f",
                 "rawvideo",
                 "pipe:1",
@@ -602,7 +691,7 @@ pub fn play(
         if tick == 0 {
             begin = std::time::Instant::now();
         }
-        let offset = tick as f64 / rate;
+        let offset = (tick as f64 * step).round() / v.fps;
         tick += 1;
         let t = start + offset;
         if t > v.duration {

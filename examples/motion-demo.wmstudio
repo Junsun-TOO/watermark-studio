@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "source": "motion-demo.mp4",
+  "width": 960,
+  "height": 540,
+  "duration": 6.0,
+  "fps": 30.0,
+  "time": 3.0,
+  "doc": {
+    "layers": [
+      {
+        "area": {
+          "x": 82,
+          "y": 270,
+          "w": 172,
+          "h": 58
+        },
+        "mask": null,
+        "enabled": true,
+        "mode": "Light",
+        "start": 0.0,
+        "end": 6.0,
+        "keys": [
+          {
+            "time": 0.0,
+            "x": 82,
+            "y": 270
+          },
+          {
+            "time": 3.0,
+            "x": 398,
+            "y": 396
+          },
+          {
+            "time": 5.966666666666667,
+            "x": 708,
+            "y": 272
+          }
+        ],
+        "hold": false
+      }
+    ],
+    "selected": 0
+  },
+  "settings": {
+    "format": "Mp4",
+    "codec": "Avc",
+    "engine": "Auto",
+    "audio": "Keep",
+    "quality": 18,
+    "bitrate": null,
+    "short_side": 0,
+    "fps": 0,
+    "audio_kbps": 192
+  }
+}

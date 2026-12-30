@@ -35,6 +35,8 @@ fn round_trip() {
         },
         start: 0.,
         end: v.duration,
+        keys: vec![],
+        hold: false,
     };
     let p = prepare(&v, &[r], &stop).unwrap();
     let t = v.duration / 2.;

@@ -1143,3 +1143,274 @@ progress::-webkit-progress-value {
     padding-top: 10px;
   }
 }
+
+/* Project files and position keyframes */
+#projectTools {
+  position: relative;
+}
+#projectMenu {
+  padding: 0 10px;
+  gap: 6px;
+}
+#projectMenu > i svg {
+  width: 13px;
+}
+#projectMenu.modified::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  right: -1px;
+  top: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+#projectList {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  z-index: 10;
+  padding: 5px;
+  min-width: 245px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 12px 36px #0003;
+}
+#projectList button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 37px;
+  font-size: 13px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+}
+#projectList button:hover:not(:disabled) {
+  background: var(--sub);
+}
+kbd {
+  color: var(--dim);
+  font:
+    11px 'Segoe UI',
+    sans-serif;
+  margin-left: auto;
+}
+#tracking,
+#unsaved {
+  width: 420px;
+}
+#tracking p,
+#unsaved p {
+  color: var(--muted);
+  margin: 14px 0 22px;
+  line-height: 1.65;
+}
+#tracking .ico,
+#trackPercent {
+  color: var(--ink);
+}
+#trackProgress {
+  width: 100%;
+  height: 6px;
+  margin-top: 19px;
+}
+#cancelTrack {
+  display: flex;
+  margin-left: auto;
+}
+#zoomControls {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 6px;
+}
+#zoomControls button {
+  height: 27px;
+  font-size: 12px;
+  padding: 0;
+}
+#zoomControls .square {
+  width: 25px;
+}
+#zoomControls .ico {
+  width: 14px;
+}
+#zoomLevel {
+  width: 43px;
+  font-variant-numeric: tabular-nums;
+}
+#transport {
+  min-width: 0;
+}
+.workspace:has(#motion:not([hidden])) {
+  grid-template-rows: 61px minmax(0, 1fr) 139px;
+}
+#transport #motion {
+  gap: 8px;
+  margin: 0 -2px 6px;
+  height: 36px;
+}
+#motion button,
+#motion select {
+  height: 30px;
+  font-size: 12px;
+}
+#motion button:not(.square) {
+  padding: 0 10px;
+  gap: 6px;
+}
+#motion .ico {
+  width: 16px;
+  height: 16px;
+}
+#motion .square {
+  width: 28px;
+}
+#transport #keyNav,
+#transport #motionOptions {
+  gap: 3px;
+}
+#motion #autoTrack:not(:disabled) {
+  background: var(--wash);
+  border-color: var(--active);
+  color: var(--ink);
+}
+#motion #autoTrack:hover:not(:disabled),
+#showPath.on {
+  color: var(--ink);
+  background: var(--wash);
+}
+#motion #keyframe {
+  min-width: 101px;
+}
+#keyframe.filled {
+  color: var(--ink);
+}
+#keyframe.filled svg {
+  fill: var(--ink);
+}
+#motionBadge {
+  color: var(--ink);
+  background: var(--wash);
+  font-weight: 500;
+}
+#motionTip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#keyCount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#markers {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  height: 14px;
+  pointer-events: none;
+}
+#markers button {
+  position: absolute;
+  top: 0;
+  width: 13px;
+  height: 14px;
+  padding: 0;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  border: none;
+  background: none;
+}
+#markers button::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--panel);
+  border: 1.5px solid var(--ink);
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+}
+#markers button:hover::after,
+#markers button.active::after {
+  background: var(--accent);
+  width: 9px;
+  height: 9px;
+}
+#markers button.active {
+  z-index: 1;
+}
+#motion:has(+ .row) + .row {
+  min-width: 0;
+}
+#track #range {
+  pointer-events: none;
+}
+@media (max-width: 1130px) {
+  #brand {
+    gap: 7px;
+    margin-right: 3px;
+  }
+  header {
+    gap: 6px;
+  }
+  nav button {
+    padding: 0 9px;
+  }
+  header > button:not(.bare) {
+    padding: 0 10px;
+  }
+  #projectMenu {
+    padding: 0 8px;
+  }
+  #motionTip {
+    display: none;
+  }
+  #transport #motion {
+    gap: 4px;
+  }
+  #transport #keyNav,
+  #transport #motionOptions {
+    gap: 1px;
+  }
+  #motion .rule {
+    margin: 0 3px;
+  }
+  #transport #meta {
+    display: none;
+  }
+}
+@media (max-height: 760px) {
+  .workspace:has(#motion:not([hidden])) {
+    grid-template-rows: 52px minmax(0, 1fr) 117px;
+  }
+  #transport #motion {
+    margin-bottom: 1px;
+    height: 34px;
+  }
+}
+
+#trackNotice {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  max-width: calc(100% - 32px);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px 8px 6px 14px;
+  font-size: 13px;
+  box-shadow: 0 6px 24px #0003;
+}
+
+body:not(.inBatch):has(#stage.loaded) > #toast {
+  top: 146px;
+  left: calc((100vw - var(--sidebar)) / 2);
+  max-width: calc(100vw - var(--sidebar) - 72px);
+  bottom: auto;
+  pointer-events: none;
+}

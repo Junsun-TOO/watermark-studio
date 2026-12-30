@@ -1,4 +1,16 @@
 const paths = {
+  project: 'M3 5h7l2 3h9v12H3zM8 13h8M8 16h5',
+  down: 'm6 9 6 6 6-6',
+  save: 'M4 3h13l4 4v14H3V3h1Zm3 0v6h9V3M7 21v-8h10v8',
+  tracking: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  diamond: 'm12 3 9 9-9 9-9-9z',
+  route:
+    'M7 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM22 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM7 17h3a3 3 0 0 0 0-6 2 2 0 0 1 0-4h7',
+  back: 'm15 5-7 7 7 7',
+  forward: 'm9 5 7 7-7 7',
+  minus: 'M5 12h14',
+  reset: 'M3 5v6h6M3 10a9 9 0 1 1 2 9',
+
   video: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 9l5 3-5 3z',
   layers: 'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
   lang: 'M2 5h12M8 3v2m3 0Q10 13 3 16M5 9q2 4 6 6m1 6 5-13 5 13m-8-5h6',

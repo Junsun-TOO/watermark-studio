@@ -8,9 +8,11 @@ impl Area {
     pub fn valid(self, w: usize, h: usize) -> bool {
         self.w >= 6
             && self.h >= 6
-            && self.x + self.w <= w
-            && self.y + self.h <= h
-            && self.w * self.h <= MAX_PIXELS
+            && self.w <= w
+            && self.h <= h
+            && self.x <= w - self.w
+            && self.y <= h - self.h
+            && self.w <= MAX_PIXELS / self.h
             && self.w * self.h * 10 <= w * h * 8
     }
     pub fn moved(self, dx: isize, dy: isize, w: usize, h: usize) -> Self {
@@ -48,6 +50,8 @@ impl Region {
             enabled: true,
             start: 0.,
             end: duration,
+            keys: vec![],
+            hold: false,
         }
     }
     pub fn contains(&self, x: usize, y: usize) -> bool {
@@ -80,7 +84,7 @@ impl Region {
         self.area = to;
     }
 }
-#[derive(Clone, Default, PartialEq, Debug)]
+#[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Document {
     pub layers: Vec<Region>,
     pub selected: Option<usize>,
@@ -111,7 +115,7 @@ impl Document {
                     (total - n - v) as isize
                 }
             };
-            r.area = a.moved(shift(a.x, a.w, w), shift(a.y, a.h, h), w, h);
+            r.translate_path(shift(a.x, a.w, w), shift(a.y, a.h, h), w, h);
             self.add(r);
         }
     }

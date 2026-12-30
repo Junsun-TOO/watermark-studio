@@ -1,14 +1,16 @@
-# Watermark Studio 0.3.0
+# Watermark Studio 0.4.0
 
 [简体中文](./README.md) · **English**
 
-Watermark Studio is a Windows x64 video editor for fixed watermarks. Draw a rectangle or paint a mask, compare the result with the original, then export one video or a batch. All processing runs locally.
+Watermark Studio is a Windows x64 video editor for stationary and moving watermarks. Draw a rectangle or paint a mask, track its position, compare the result with the original, and export one video or a batch. All processing runs locally.
 
-**[Download v0.3.0 for Windows x64](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/Watermark-Studio-v0.3.0-Windows-x64.zip)** · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/Watermark-Studio-v0.3.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.3.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.3.0)
+**[Download v0.4.0 for Windows x64 (Portable)](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64.zip)** · [Lite ZIP](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/Watermark-Studio-v0.4.0-Windows-x64-Lite.zip) · [SHA-256 checksums](https://github.com/Junsun-TOO/watermark-studio/releases/download/v0.4.0/SHA256SUMS.txt) · [Release notes](https://github.com/Junsun-TOO/watermark-studio/releases/tag/v0.4.0)
 
-Extract the ZIP and run `净影.exe`. If the app opens in Chinese, click **EN** in the upper-right corner, next to the palette icon. The app switches to English immediately and remembers your choice.
+Download the **Portable** ZIP for a first installation. Extract the entire folder and run `净影.exe`. If the app opens in Chinese, click **EN** in the upper-right corner, next to the palette icon. The app switches to English immediately and remembers your choice.
 
-![Watermark Studio in English with the Editor tab, selection tools, and repair settings](./docs/images/editor.en.png)
+![English editor showing a tracked watermark, its motion path, and position keyframes](./docs/images/editor.en.png)
+
+Click **Try a project** on the start screen to open the six-second demo. Click a diamond on the timeline to jump between its three keyframes, then choose **Split** to compare the original and repaired views. Both downloads include the demo. Save your edits as a separate project.
 
 ## Which download should I choose?
 
@@ -17,13 +19,13 @@ Extract the ZIP and run `净影.exe`. If the app opens in Chinese, click **EN** 
 | **Portable** | Includes FFmpeg and FFprobe. Keep both executables beside the app. |
 | **Lite** | Supply `ffmpeg.exe` and `ffprobe.exe` in the app folder or on your `PATH`. |
 
-Both packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The GitHub source archives are for developers.
+Both packages require [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Keep the `examples` folder beside the app to use the demo. The GitHub source archives are for developers.
 
-## What's new in v0.3.0
+## What's new in v0.4.0
 
-- **Tauri 2 interface** with English and Simplified Chinese, light and dark modes, and custom accent colors.
-- **Batch queue** with shared selections, one to three concurrent jobs, pause, retry, and recovery after restart.
-- **Export controls** for MP4, MOV, MKV, and WebM. The app tests NVENC, Intel QSV, and AMD AMF, with CPU fallback.
+- **Motion tracking** creates editable position keyframes. If tracking loses the mark, the app keeps later manual keys or stops the repair after the last reliable frame.
+- **Project files** save your masks, paths, playhead position and export settings for a later session.
+- **Zoom and pan** with the mouse wheel up to 8× the fitted view. Middle-drag or hold Shift while dragging to pan. Click the percentage or **Fit** to reset.
 
 ## Appearance and language
 
@@ -36,17 +38,33 @@ Choose **Dark**, **Light**, or **System** under **Theme**. For **Accent color**,
 ## Quick start
 
 1. Click **Open video**, press **Ctrl + O**, or drop a file onto the **Editor**.
-2. For a fixed white or translucent watermark, use **Rectangle** and select **Light text**. Leave a few pixels around the lettering. For a solid logo or irregular shape, choose **Brush** and **Region fill**. Use **Eraser** to remove parts of the mask.
+2. For a white or translucent watermark, use **Rectangle** and select **Light text**. Leave a few pixels around the lettering. For a solid logo or irregular shape, choose **Brush** and **Region fill**. Use **Eraser** to remove parts of the mask.
 3. Drag the selection to move it or use the eight handles to resize it. For precise placement, edit **X**, **Y**, **W**, and **H** under **Position & size**. Coordinates and dimensions snap to even pixels. The minimum selection is 6 × 6 pixels.
 4. To repair only part of a clip, position the playhead and click **Use playhead** for **Start** and **End** under **Active interval**. The end marks the first frame to leave untouched. Use **New** for a separate selection with its own timing or repair method.
 5. Click **Preview repair**. Choose **Split** to see both views side by side, or **Wipe** to drag a divider across the frame. Hold **Space** to see the original. The eye icon in **Selections** toggles a region for both preview and export.
 6. Click **Export**, review the video and audio settings, and choose **Save video as…**. Choose a new filename. The original stays intact.
 
+## Follow a moving watermark
+
+1. Go to the first frame where the mark appears. Draw a tight rectangle around distinct lettering or edges, leaving a few pixels of background. Set the **Active interval** if the mark appears for only part of the clip.
+2. Click **Track forward** above the timeline. Tracking runs from the current frame to the next existing keyframe or the end of the interval. Cancel to keep the original path. Undo reverses a whole tracking pass.
+3. Scrub through the video or click a diamond on the timeline. Drag the selection to correct an existing position or record a new one. Choose **Linear** for straight motion between points or **Hold** for jumps. Tracking is available in **Linear** mode.
+4. To draw the path yourself, press **K** at the starting position, move to another frame, and drag the selection. Size, brush strokes and eraser holes apply to the entire path. The first and last positions are held outside the keyed span. Only frames in the active interval are repaired.
+5. If tracking loses the mark and there are no later active keys, the repair stops after the last reliable frame. Choose **Restore interval** to extend the repair again. If there are later keys, the app keeps them and the original interval. Check the path between them.
+
+Use the path icon to hide the guide. Clearing the path freezes the selection at its current position. Preview, playback and export use the same path. Guides are never burned into the video.
+
+## Save and reopen a project
+
+Choose **Project → Save project** or press **Ctrl + S** to write a `.wmstudio` file. Resume with **Open project…**, drop a project into the app, or pass its path on the command line. If you have unsaved edits, the app prompts you before switching videos or closing the window.
+
+The project references the original video. Queue jobs and undo history stay outside the file. Save beside the source to store just its filename and move both files together. Saving elsewhere stores the full source path. If the original is missing, the app looks for the same filename beside the project and then asks you to locate it. Choose the original clip. The app checks the frame size, rate and duration.
+
 ## Batch queue
 
 1. Mark a watermark in **Editor** and click **Batch**. An empty queue automatically includes the current video. Use **Add videos** or **Add folder** for more files. Folder import reads the top level only and skips duplicate paths.
 2. If you imported files first, click **Edit selection** on a waiting job, draw a selection, and click **Apply to batch**. **Use current** replaces the shared template with the current editor selections.
-3. Choose **Proportional** under **Timing** to scale intervals with clip duration, or **Seconds** to preserve timestamps. Rectangles and brush masks scale to each video's dimensions. An interval ending at the source video's end extends to the end of each target clip.
+3. Choose **Proportional** under **Timing** to scale intervals with clip duration, or **Seconds** to preserve timestamps. Rectangles, brush masks and keyframe positions scale to each video's dimensions. Each job reuses the recorded motion path, so choose clips with similar movement. The app analyzes light text separately for each clip. An interval ending at the source video's end extends to the end of each target clip.
 4. Keep the source folders or click **Choose folder**. In **Filename**, use `{name}` for the original stem and `{n}` for a three-digit index. For example, `{n}_{name}_clean` produces `001_demo_clean.mp4` for the first MP4 export of `demo.mov`. The app numbers conflicting names automatically.
 5. Set **Parallel jobs** to 1, 2, or 3 and click **Start batch**. You can pause, resume, or cancel individual jobs or the whole queue. If a job fails, hover over the error for details, correct the issue, and click **Requeue** or **Retry failed**.
 
@@ -63,6 +81,10 @@ Choose **Dark**, **Light**, or **System** under **Theme**. For **Accent color**,
 
 | Action | Keys |
 | --- | --- |
+| Open video, open project | Ctrl + O, Ctrl + Shift + O |
+| Save project, save project as | Ctrl + S, Ctrl + Shift + S |
+| Add or remove a position keyframe | K |
+| Previous or next keyframe | Alt + Left, Alt + Right |
 | Rectangle, brush, eraser | R, B, E |
 | Decrease or increase brush size | `[`, `]` |
 | Edit, Result, Split, Wipe | 1, 2, 3, 4 |
@@ -72,11 +94,11 @@ Choose **Dark**, **Light**, or **System** under **Theme**. For **Accent color**,
 | Cancel a stroke or deselect | Esc |
 | Previous or next frame | Left or right arrow |
 
-The editor remembers the last 60 selection edits for the current video. Each drag or brush stroke counts as one edit. Opening another video clears the history. Export your work before switching videos or closing the app.
+The editor remembers the last 60 selection edits for the current video. Each drag or brush stroke counts as one edit. Opening another video or a project clears the undo history.
 
 ## What to expect
 
-- **Fixed watermarks.** If a watermark jumps between positions, create a selection and time range for each position. The app does not automatically track a continuously moving watermark.
+- **Tracking limits.** The tracker follows translation with a fixed mask size. Rotation, scale and perspective changes need separate selections. Poor contrast, occlusion, abrupt jumps or similar background patterns may lead to missed or incorrect matches. Review the result and add manual corrections.
 - **Light text.** Starting at each selection’s start time, the app samples up to 90 frames over at most 30 seconds to estimate the shape and opacity of light strokes. A changing background helps separate the watermark from the scene. For a static background or a faint or intermittent logo, adjust the time range or try Region fill.
 - **Region fill.** Only masked pixels are filled. Unpainted areas and holes made with the eraser remain intact. Keep subtitles you want to preserve outside the mask. Fully hidden textures cannot be recovered exactly. Fine lines, fast motion, and high-contrast edges can show blur, ghosting, or breaks.
 - **Preview and export.** Silent previews run at up to 18 fps. The default is constant-frame-rate H.264 in 8-bit YUV 4:2:0. Burned-in subtitles remain in the picture. Separate subtitle tracks, chapters, and attachments are omitted. Odd dimensions round up to even values. Rotated video is exported in its displayed orientation, and variable-frame-rate video is resampled. Use SDR footage for best results. The app is not tuned for HDR color grading.
@@ -91,11 +113,11 @@ You need Windows, the Rust MSVC toolchain, Visual Studio C++ Build Tools, FFmpeg
 ```powershell
 cargo build --release --locked
 cargo test --release --lib
-cargo test --release --locked --test v03 -- --include-ignored
+cargo test --release --locked --test v03 --test v04 -- --include-ignored
 cargo run --release -- "D:\Videos\sample.mp4"
 ```
 
-The included `build.ps1` also supports a project-local Rust toolchain. Run `.\build.ps1 -Portable` to bundle your local FFmpeg and FFprobe binaries for personal use.
+The included `build.ps1` also supports a project-local Rust toolchain. Run `.\build.ps1 -WithMediaTools` for a local folder with FFmpeg and FFprobe. Use `.\build.ps1 -Portable` to also create a ZIP for personal use.
 
 ### Video export test
 
@@ -110,7 +132,7 @@ Set `TEST_AREA` to four even pixel values in the order left, top, width, height.
 
 ### Interface test
 
-To capture the English and Chinese documentation screenshots, run the command below without a video argument. For the full smoke test, use a 1440 × 1080 clip with fixed light text near (1080, 584). The WebView2 smoke test checks language, colors, compact layout, selection editing, playback, repair, and batch export. It uses an isolated task queue and writes output under `checks/`.
+Run the command below without a video argument to check the start screen, language switch, appearance settings and bundled example. The motion test in the next section captures the editor with keyframes visible. For the full smoke test, use a 1440 × 1080 clip with fixed light text near (1080, 584). The WebView2 smoke test checks language, colors, compact layout, selection editing, playback, repair, and batch export. It uses an isolated task queue and writes output under `checks/`.
 
 ```powershell
 $env:WATERMARK_UI_CHECK = "1"
@@ -118,6 +140,17 @@ cargo run --release --features ui-check -- "D:\Videos\sample.mp4"
 ```
 
 Inspect `errors` in `checks/tauri-test.json` and the `checks/tauri-*.png` screenshots. Remove the environment variable after testing. The default build excludes the test hooks.
+
+### Reproducible motion test
+
+This Windows script generates original footage with FFmpeg and the system drawing library. It stops if the destination already contains the sample. The test checks tracking, cancellation, corrections, target loss, project reopening, the close prompt, and batch export. Check `errors` in `checks/tauri-test.json` after each run. Substitute `still-demo.mp4` for the stationary case.
+
+```powershell
+.\tests\motion-sample.ps1
+$env:WATERMARK_UI_CHECK = "1"
+cargo run --release --locked --features ui-check -- "$PWD\checks\motion\motion-demo.mp4"
+Remove-Item Env:WATERMARK_UI_CHECK
+```
 
 ### Brush export test
 

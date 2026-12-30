@@ -38,7 +38,13 @@ impl Template {
         })
     }
     pub fn adapt(&self, v: &Video, relative: bool) -> Res<Vec<Region>> {
-        if self.w < 8 || self.h < 8 || self.duration <= 0. || self.w > 100000 || self.h > 100000 {
+        if self.w < 8
+            || self.h < 8
+            || !self.duration.is_finite()
+            || self.duration <= 0.
+            || self.w > 100000
+            || self.h > 100000
+        {
             return Err("选区模板无效，请重新设置".into());
         }
         let bounds = |start: usize, len: usize, src: usize, dst: usize| {
@@ -50,15 +56,7 @@ impl Template {
         let mut layers = vec![];
         for r in self.layers.iter().filter(|r| r.enabled) {
             let a = r.area;
-            if a.x > self.w
-                || a.y > self.h
-                || a.w > self.w
-                || a.h > self.h
-                || !a.valid(self.w, self.h)
-                || r.mask.as_ref().is_some_and(|m| m.len() != a.w * a.h)
-            {
-                return Err("选区数据损坏，请重新绘制".into());
-            }
+            r.validate(self.w, self.h, self.duration)?;
             let (x, w) = bounds(a.x, a.w, self.w, v.w);
             let (y, h) = bounds(a.y, a.h, self.h, v.h);
             let target = Area { x, y, w, h };
@@ -84,6 +82,35 @@ impl Template {
                 time(r.end)
             };
             if t.start < t.end {
+                // Keep positions in bounds after scaling the shared brush/rectangle.
+                // In absolute mode sample the cutoff before dropping later keys.
+                let scale = |n: usize, src: usize, dst: usize, len: usize| {
+                    (((n * dst + src) / (2 * src)) * 2).min(dst - len)
+                };
+                t.keys.clear();
+                for k in &r.keys {
+                    if !relative && k.time > v.last() {
+                        let end = r.area_at(v.last());
+                        t.set_key(
+                            crate::motion::Keyframe {
+                                time: v.last(),
+                                x: scale(end.x, self.w, v.w, w),
+                                y: scale(end.y, self.h, v.h, h),
+                            },
+                            1e-8,
+                        )?;
+                        break;
+                    }
+                    t.set_key(
+                        crate::motion::Keyframe {
+                            time: ((time(k.time) * v.fps).round() / v.fps).min(v.last()),
+                            x: scale(k.x, self.w, v.w, w),
+                            y: scale(k.y, self.h, v.h, h),
+                        },
+                        1e-8,
+                    )?;
+                }
+                t.validate(v.w, v.h, v.duration)?;
                 layers.push(t);
             }
         }

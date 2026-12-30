@@ -26,7 +26,10 @@
         language()
         if (locale === 'en') $('lang').click()
         await sleep(350)
-        check($('open').textContent.trim() === (locale === 'en' ? 'Open video' : '打开视频'), locale + ' editor')
+        check(
+          $('open').textContent.trim() === (locale === 'en' ? 'Open video' : '打开视频'),
+          locale + ' editor',
+        )
         await capture('editor' + locale)
         $('appearance').click()
         await sleep(150)
@@ -40,6 +43,197 @@
         $('prefs').close()
         await sleep(200)
       }
+      check(!$('demo').hidden, 'bundled example available')
+      $('demo').click()
+      for (let i = 0; (!v || opening) && i < 150; i++) await sleep(40)
+      check(
+        current()?.keys?.length === 3 && !doc.project && !dirtyProject() && time === 3,
+        'open portable example as a copy',
+      )
+      await switchView('side')
+      check(!!after && !doc.modified, 'example preview')
+      await capture('demoSplit')
+      return
+    }
+    if (/motion-demo\.mp4$/i.test(window.testFile)) {
+      await openVideo(window.testFile)
+      check(!!before && v.w === 960 && v.h === 540, 'load motion fixture')
+      const a = { x: 82, y: 270, w: 172, h: 58 }
+      await edit('rect', { area: a, mode: 'Light' })
+      check(!$('motion').hidden && !current().keys, 'static selection')
+      $('seek').focus()
+      $('seek').dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }))
+      await sleep(50)
+      await pendingEdit
+      check(current().keys?.length === 1, 'key shortcut from timeline')
+      $('seek').blur()
+      await seek(2)
+      await edit('transform', { area: { ...a, x: 322, y: 330 } })
+      await seek(1)
+      check(
+        areaAt(current()).x === 202 && +document.querySelector('[data-axis="x"]').value === 202,
+        'linear key interpolation',
+      )
+      await edit('hold', { hold: true })
+      check(areaAt(current()).x === a.x && $('autoTrack').disabled, 'hold positions')
+      await jumpKey(1)
+      check(Math.abs(time - 2) < 0.01 && $('keyframe').classList.contains('filled'), 'jump to key')
+      await edit('clearKeys')
+      check(!current().keys && current().area.x === 322, 'freeze at playhead')
+      await edit('undo')
+      await jumpKey(-1)
+      await edit('clearKeys')
+      check(time === 0 && current().area.x === a.x, 'restore path and jump back')
+      const cancelling = trackForward()
+      for (let i = 0; !$('tracking').open && i < 80; i++) await sleep(10)
+      await sleep(55)
+      $('cancelTrack').click()
+      try {
+        await cancelling
+      } catch (e) {
+        if (String(e) !== '已取消') throw e
+      }
+      check(!current().keys && !$('tracking').open, 'cancel without changes')
+      await trackForward()
+      const auto = current().keys
+      report.keys = auto
+      check(
+        auto?.length >= 2 && time > 5.8 && Math.abs(areaAt(current()).x - 708) <= 6,
+        'track to end',
+      )
+      await edit('undo')
+      check(!current().keys, 'undo whole pass')
+      await edit('redo')
+      check(
+        current().keys.length === auto.length && $('markers').children.length === auto.length,
+        'redo and timeline markers',
+      )
+      await seek(3)
+      $('toast').hidden = true
+      for (let i = 0; !devices && i < 120; i++) await sleep(100)
+      await capture('motionzh')
+      prefs.language = 'en'
+      language()
+      check(
+        $('autoTrack').textContent === 'Track forward' &&
+          $('projectMenu').textContent.includes('Project'),
+        'English motion and project controls',
+      )
+      await capture('motionen')
+      $('projectMenu').click()
+      await sleep(100)
+      check(!$('projectList').hidden && !$('saveProject').disabled, 'project dropdown')
+      await capture('projectMenu')
+      projectList(false)
+      const prev = { ...geo }
+      zoomTo(2, geo.x + geo.w * 0.65, geo.y + geo.h * 0.5)
+      check(geo.k === prev.k * 2 && $('zoomLevel').textContent === '200%', 'anchored zoom')
+      const dragStart = areaAt(current())
+      const bounds = canvas.getBoundingClientRect()
+      for (const [event, dx, dy] of [
+        ['pointerdown', 0, 0],
+        ['pointermove', 32, -12],
+        ['pointerup', 32, -12],
+      ]) {
+        canvas.dispatchEvent(
+          new PointerEvent(event, {
+            bubbles: true,
+            button: 0,
+            pointerId: 11,
+            clientX: bounds.left + geo.x + geo.k * (dragStart.x + dragStart.w / 2 + dx),
+            clientY: bounds.top + geo.y + geo.k * (dragStart.y + dragStart.h / 2 + dy),
+          }),
+        )
+      }
+      await sleep(50)
+      await pendingEdit
+      check(
+        areaAt(current()).x === dragStart.x + 32 &&
+          areaAt(current()).y === dragStart.y - 12 &&
+          current().keys.length === auto.length,
+        'correct a tracked point at 2x zoom',
+      )
+      await edit('undo')
+      zoomTo(1)
+      await switchView('side')
+      check(!!after, 'aligned light preview')
+      await capture('motionSplit')
+      await switchView('edit')
+      $('seek').value = '1.0'
+      $('seek').dispatchEvent(new Event('input'))
+      await sleep(320)
+      await seek(3)
+      await edit('update', { mode: 'Fill' })
+      settings.quality = 15
+      check(dirtyProject() && (await saveProject()), 'save project')
+      const savedPath = doc.project
+      check(savedPath?.endsWith('.wmstudio') && !dirtyProject(), 'project saved clean')
+      await edit('remove')
+      const rejected = openVideo(window.testFile)
+      for (let i = 0; !$('unsaved').open && i < 80; i++) await sleep(10)
+      check($('unsaved').open, 'warn on unsaved changes')
+      $('stay').click()
+      await rejected
+      check(!doc.layers.length && dirtyProject(), 'cancel open')
+      await edit('undo')
+      check(!dirtyProject(), 'undo back to saved state')
+      settings.quality = 23
+      const reopening = openVideo(savedPath)
+      for (let i = 0; !$('unsaved').open && i < 80; i++) await sleep(10)
+      check($('unsaved').open, 'warn on modified export settings')
+      $('discard').click()
+      await reopening
+      check(
+        doc.project === savedPath &&
+          current().keys.length === auto.length &&
+          Math.abs(time - 3) < 0.01 &&
+          settings.quality === 15,
+        'round trip',
+      )
+      await enterBatch()
+      await batch('save', { folder: 'checks', pattern: 'motion-clean-{n}' })
+      await batch('start', { settings: { ...settings, engine: 'Cpu' } })
+      for (let i = 0; i < 280 && queue.started; i++) await sleep(125)
+      report.item = queue.items[0]
+      check(report.item.status === 'Complete', 'motion batch export')
+      showPage(false)
+      await capture('compact')
+      await capture('motionSmall')
+      for (const id of ['motion', 'transport', 'editor']) {
+        const el = $(id)
+        check(el.scrollWidth <= el.clientWidth + 1, 'compact ' + id)
+      }
+      check(document.querySelector('header').scrollWidth <= innerWidth + 1, 'compact header')
+      await openVideo(window.testFile.replace('motion-demo.mp4', 'motion-cut.mp4'))
+      await edit('rect', { area: a, mode: 'Fill' })
+      await trackForward()
+      check(
+        Math.abs(current().end - 3) < 0.04 && !$('trackNotice').hidden,
+        'repair stops on lost target',
+      )
+      await capture('lost')
+      $('restoreEnd').click()
+      await sleep(80)
+      await pendingEdit
+      check(current().end > 5.9 && $('trackNotice').hidden, 'restore original interval')
+      await edit('remove')
+      await seek(0)
+      await edit('rect', { area: { x: 200, y: 40, w: 82, h: 30 }, mode: 'Fill' })
+      $('autoTrack').click()
+      await sleep(800)
+      check(
+        !$('tracking').open && !$('toast').hidden && $('toast').textContent.includes('edges'),
+        'low contrast feedback',
+      )
+      check(!current().keys, 'weak features do not change selection')
+      $('toast').hidden = true
+      await rpc('tryClose')
+      for (let i = 0; !$('unsaved').open && i < 100; i++) await sleep(20)
+      check($('unsaved').open, 'native close guards unsaved work')
+      await capture('confirmExit')
+      $('stay').click()
+      await sleep(150)
+      check(!$('unsaved').open && !!current(), 'cancel native close')
       return
     }
     await capture('empty')

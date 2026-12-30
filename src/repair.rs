@@ -53,7 +53,51 @@ pub struct Region {
     pub mode: Mode,
     pub start: f64,
     pub end: f64,
+    /// Translation is independent of the active interval and shared brush geometry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<crate::motion::Keyframe>,
+    #[serde(default)]
+    pub hold: bool,
 }
+impl Region {
+    /// Calibrate a moving mask in a frame of reference with equal padding on
+    /// each side, even when its first position touches an edge.
+    pub(crate) fn reference(&self, w: usize, h: usize) -> Area {
+        if self.keys.is_empty() {
+            return self.area;
+        }
+        let a = self.area;
+        Area {
+            x: ((w - a.w) / 2) & !1,
+            y: ((h - a.h) / 2) & !1,
+            ..a
+        }
+    }
+}
+
+/// Extract a translated neighbourhood. At an edge extend the nearest pixel
+/// for local filters, but never count synthetic pixels as background samples.
+pub(crate) fn sample(plane: &[u8], stride: usize, crop: Area, delta: [isize; 2]) -> Vec<u8> {
+    let x = crop.x as isize + delta[0];
+    let y = crop.y as isize + delta[1];
+    let height = plane.len() / stride;
+    let mut raw = Vec::with_capacity(crop.w * crop.h);
+    let left = (-x).max(0) as usize;
+    let x0 = x.max(0) as usize;
+    let x1 = (x + crop.w as isize).min(stride as isize) as usize;
+    for j in 0..crop.h {
+        let row = (y + j as isize).clamp(0, height as isize - 1) as usize * stride;
+        let line = &plane[row + x0..row + x1];
+        raw.extend(std::iter::repeat_n(line[0], left));
+        raw.extend_from_slice(line);
+        raw.extend(std::iter::repeat_n(
+            line[line.len() - 1],
+            crop.w - left - line.len(),
+        ));
+    }
+    raw
+}
+
 struct Plane {
     crop: Area,
     mask: Vec<u8>,
@@ -137,10 +181,12 @@ impl Repair {
         h: usize,
         frames: &[Vec<u8>],
     ) -> Result<Self, String> {
-        let a = region.area;
-        if a.w < 6 || a.h < 6 || a.x + a.w > w || a.y + a.h > h || (a.w * a.h) * 10 > w * h * 8 {
-            return Err("请只框选水印，至少留出 20% 的画面作参考".into());
-        }
+        region.validate(
+            w,
+            h,
+            region.end.max(region.keys.last().map_or(0., |k| k.time)),
+        )?;
+        let a = region.reference(w, h);
         let c = a.padded(w, h);
         let n = c.w * c.h;
         let mut core = vec![0u8; n];
@@ -149,7 +195,11 @@ impl Repair {
         if region.mask.as_ref().is_some_and(|m| m.len() != a.w * a.h) {
             return Err("画笔选区尺寸无效".into());
         }
-        let inside = |i: usize| region.contains(c.x + i % c.w, c.y + i / c.w);
+        let reference = Region {
+            area: a,
+            ..region.clone()
+        };
+        let inside = |i: usize| reference.contains(c.x + i % c.w, c.y + i / c.w);
         if light {
             if frames.is_empty() || frames.iter().any(|v| v.len() != n) {
                 return Err("无法获取采样帧".into());
@@ -250,20 +300,26 @@ impl Repair {
         }
         let n = w * h;
         let light = self.region.mode == Mode::Light;
-        if light && !self.luma.visible(frame, w) {
+        let a = self.region.area_at(time);
+        let anchor = self.region.reference(w, h);
+        let delta = [
+            a.x as isize - anchor.x as isize,
+            a.y as isize - anchor.y as isize,
+        ];
+        if !self.luma.apply(&mut frame[..n], w, light, 235., delta) {
             return;
         }
-        self.luma.apply(&mut frame[..n], w, light, 235.);
+        let half = delta.map(|d| d / 2);
         self.chroma
-            .apply(&mut frame[n..n + n / 4], w / 2, light, 128.);
+            .apply(&mut frame[n..n + n / 4], w / 2, light, 128., half);
         self.chroma
-            .apply(&mut frame[n + n / 4..], w / 2, light, 128.);
+            .apply(&mut frame[n + n / 4..], w / 2, light, 128., half);
     }
 }
 impl Plane {
     // Reject frames where the calibrated stroke boundaries have disappeared.
-    fn visible(&self, frame: &[u8], stride: usize) -> bool {
-        let Area { x, y, w, h } = self.crop;
+    fn visible(&self, frame: &[u8]) -> bool {
+        let Area { w, h, .. } = self.crop;
         let mut signal = 0.;
         let mut weights = 0.;
         let mut possible = 0.;
@@ -276,20 +332,14 @@ impl Plane {
             if a < 2 || b < 2 || a + 2 >= w || b + 2 >= h {
                 continue;
             }
-            let j = (b + y) * stride + x + a;
-            for (k, t) in [
-                (i - 2, j - 2),
-                (i + 2, j + 2),
-                (i - 2 * w, j - 2 * stride),
-                (i + 2 * w, j + 2 * stride),
-            ] {
+            for k in [i - 2, i + 2, i - 2 * w, i + 2 * w] {
                 let d = self.opacity[i] - self.opacity[k];
                 if d > 0.18 {
-                    signal += d * (frame[j] as f32 - frame[t] as f32);
+                    signal += d * (frame[i] as f32 - frame[k] as f32);
                     weights += d;
-                    let gap = (235. - frame[t] as f32).max(0.);
+                    let gap = (235. - frame[k] as f32).max(0.);
                     possible += d * gap;
-                    if frame[j] as f32 - frame[t] as f32 > (gap * 0.085).max(1.) {
+                    if frame[i] as f32 - frame[k] as f32 > (gap * 0.085).max(1.) {
                         supported += d * gap;
                     }
                 }
@@ -299,13 +349,39 @@ impl Plane {
             || (signal > weights * 0.35
                 && (possible < weights * 24. || supported > possible * 0.18))
     }
-    fn apply(&self, plane: &mut [u8], stride: usize, light: bool, white: f32) {
-        let Area { x, y, w, h } = self.crop;
-        let mut raw = Vec::with_capacity(w * h);
-        for j in y..y + h {
-            raw.extend_from_slice(&plane[j * stride + x..j * stride + x + w]);
+    fn apply(
+        &self,
+        plane: &mut [u8],
+        stride: usize,
+        light: bool,
+        white: f32,
+        delta: [isize; 2],
+    ) -> bool {
+        let Area { w, h, .. } = self.crop;
+        let raw = sample(plane, stride, self.crop, delta);
+        if light && white == 235. && !self.visible(&raw) {
+            return false;
         }
-        let stats = Stats::new(&raw, w, &self.mask);
+        let x = self.crop.x as isize + delta[0];
+        let y = self.crop.y as isize + delta[1];
+        let height = (plane.len() / stride) as isize;
+        let inside = |px: usize, py: usize| {
+            (0..stride as isize).contains(&(x + px as isize))
+                && (0..height).contains(&(y + py as isize))
+        };
+        let clipped;
+        let mask = if inside(0, 0) && inside(w - 1, h - 1) {
+            &self.mask
+        } else {
+            clipped = self
+                .mask
+                .iter()
+                .enumerate()
+                .map(|(i, &m)| m | u8::from(!inside(i % w, i / w)))
+                .collect();
+            &clipped
+        };
+        let stats = Stats::new(&raw, w, mask);
         let mut inverse = raw.clone();
         if light {
             for &i in &self.pixels {
@@ -317,6 +393,9 @@ impl Plane {
         }
         for &i in &self.pixels {
             let (px, py) = (i % w, i / w);
+            if !inside(px, py) {
+                continue;
+            }
             let mut r = self.radius;
             let (mut mean, mut var, mut count) = stats.at(px, py, r);
             while count < r.max(6) && r < w.max(h) {
@@ -368,8 +447,10 @@ impl Plane {
                     }
                 }
             }
-            plane[(py + y) * stride + px + x] = mean.round().clamp(0., 255.) as u8;
+            plane[(py as isize + y) as usize * stride + (px as isize + x) as usize] =
+                mean.round().clamp(0., 255.) as u8;
         }
+        true
     }
 }
 
@@ -415,6 +496,8 @@ mod tests {
                     mode,
                     start: 1.,
                     end: 2.,
+                    keys: vec![],
+                    hold: false,
                 },
                 64,
                 48,
