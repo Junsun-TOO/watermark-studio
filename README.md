@@ -166,3 +166,12 @@ Remove-Item Env:WATERMARK_UI_CHECK
 安装包和完整便携包包含 [yt-dlp/FFmpeg-Builds 的 Windows x64 GPL 静态构建](https://github.com/yt-dlp/FFmpeg-Builds/releases/tag/autobuild-2026-11-29-21-54) 中未经修改的 ffmpeg.exe 与 ffprobe.exe。对应 [FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/bfce5ca571) 和 [构建脚本](https://github.com/yt-dlp/FFmpeg-Builds/tree/autobuild-2026-11-29-21-54) 可单独查看。这两个包附有 FFmpeg 许可和构建信息，三种版本均附 Rust 依赖声明。
 
 请只处理你有权编辑的视频。
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- Only binaries built from this repository's source code by the automated GitHub Actions workflow are submitted for signing.
+- Every release signing request is manually approved by the project maintainer.
+- Team members use multi-factor authentication on GitHub and SignPath.
+- Bundled third-party programs (FFmpeg and FFprobe) are unmodified upstream builds and are not signed with this project's certificate.
